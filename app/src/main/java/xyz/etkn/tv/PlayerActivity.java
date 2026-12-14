@@ -82,6 +82,7 @@ public final class PlayerActivity extends TvActivity {
     private SkipSegments.Segment activeSkipSegment;
     private String initialSkipNotice="已跳过片头";
     private final java.util.Set<String> autoSkippedSegments=new java.util.HashSet<>();
+    private long liveChapterRevision=0;
     private long creditsCountdownStartedAt=-1;
     private long pendingSeekPosition=-1;
     private boolean seekKeys,focusNextWhenLoaded;
@@ -96,6 +97,7 @@ public final class PlayerActivity extends TvActivity {
     private final Runnable seekProgressHide=this::hideSeekProgress;
     private final Runnable hideSkipNotice=()->{if(skipNotice!=null)skipNotice.setVisibility(View.GONE);};
     private final Runnable creditsCountdown=this::updateCreditsCountdown;
+    private final Runnable liveChaptersCheck=this::pollLiveChapters;
     private final Runnable seekProgressUpdate=new Runnable(){@Override public void run(){
         if(player==null||seekProgress.getVisibility()!=View.VISIBLE)return;
         seekProgress.setDuration(Math.max(0,player.getDuration()));seekProgress.setPosition(pendingSeekPosition>=0?pendingSeekPosition:player.getCurrentPosition());seekProgress.setBufferedPosition(player.getBufferedPosition());timer.postDelayed(this,200);
@@ -408,6 +410,7 @@ public final class PlayerActivity extends TvActivity {
                 boolean preferMusic = musicVideoAudioOverride != null ? musicVideoAudioOverride : new TvPreferences(this, api).preferMusicVideoAudio();
                 musicVideoAudio.findTrack(preferMusic);
             }
+            liveChapterRevision=0;timer.removeCallbacks(liveChaptersCheck);if(mvTitle.isEmpty())timer.postDelayed(liveChaptersCheck,15000);
             updateTimelineMarkers();playbackTiming.event("prepare");player.prepare();player.setPlayWhenReady(playWhenReady);timer.post(skipCheck);timer.post(videoCheck);video.hideController();if(episodePanel.isShown())renderEpisodes();else video.requestFocus();updateTrackButtons();
         }catch(Exception error){message(error.getMessage()==null?"无法开始播放":error.getMessage());}
     }
@@ -418,6 +421,29 @@ public final class PlayerActivity extends TvActivity {
     void showUnifiedNotice(String value,long duration){if(skipNotice==null)return;timer.removeCallbacks(hideSkipNotice);TvNotice.style(skipNotice,this);skipNotice.setText(value);skipNotice.setVisibility(View.VISIBLE);skipNotice.bringToFront();if(skipButton!=null)skipButton.setVisibility(View.GONE);if(duration>0)timer.postDelayed(hideSkipNotice,duration);}
     private void showSkipNotice(String value,long hideAfter){showUnifiedNotice(value,hideAfter);}
     private void cancelCreditsCountdown(){timer.removeCallbacks(creditsCountdown);creditsCountdownStartedAt=-1;if(skipNotice!=null&&skipNotice.getText().toString().startsWith("即将跳过"))hideSkipNotice.run();}
+    private void pollLiveChapters(){
+        if(player==null||source==null||!foreground)return;
+        String expectedSession=playSession;ExoPlayer expectedPlayer=player;String sourceId=source.optString("Id");String targetItem=itemId;long rev=liveChapterRevision;
+        reports.execute(()->{
+            try{
+                JSONObject res=api.get("/api/tv/Items/"+EtknApi.encode(targetItem)+"/LiveChapters?MediaSourceId="+EtknApi.encode(sourceId)+"&rev="+rev+"&wait=0");
+                long nextRev=res.optLong("Revision",rev);
+                boolean changed=res.optBoolean("Changed",false);
+                JSONArray chapters=res.optJSONArray("Chapters");
+                runOnUiThread(()->{
+                    if(!expectedSession.equals(playSession)||player!=expectedPlayer||player==null||source==null||!foreground)return;
+                    if(nextRev>liveChapterRevision)liveChapterRevision=nextRev;
+                    if(changed&&chapters!=null){
+                        try{source.put("Chapters",chapters);}catch(Exception ignored){}
+                        updateTimelineMarkers();updateSkip();
+                    }
+                    timer.postDelayed(liveChaptersCheck,15000);
+                });
+            }catch(Exception ignored){
+                runOnUiThread(()->{if(expectedSession.equals(playSession)&&player==expectedPlayer&&player!=null&&foreground)timer.postDelayed(liveChaptersCheck,20000);});
+            }
+        });
+    }
     private void updateCreditsCountdown(){
         if(player==null)return;long duration=player.getDuration();SkipSegments.Segment segment=SkipSegments.at(source.optJSONArray("Chapters"),player.getCurrentPosition(),duration);
         if(segment==null||segment.end!=duration){cancelCreditsCountdown();creditsSkipCancelled=false;return;}
@@ -782,7 +808,7 @@ public final class PlayerActivity extends TvActivity {
     private void stopPlayer(){stopPlayer(true);}
     private void stopPlayer(boolean releaseAssistance){
         if (musicVideoAudio != null) { musicVideoAudio.close(); musicVideoAudio = null; }
-        if(seekThumbnails!=null)seekThumbnails.reset();if(subtitleOffsets!=null){subtitleOffsets.close();subtitleOffsets=null;}cancelConfirm();if(danmakuDialog!=null)danmakuDialog.dismiss();danmakuSaving=false;danmakuRevision++;if(danmaku!=null){danmaku.close();danmaku=null;}if(translation!=null){translation.close();translation=null;}cancelCreditsCountdown();creditsSkipCancelled=false;hideSeekProgress();timer.removeCallbacks(progress);timer.removeCallbacks(skipCheck);timer.removeCallbacks(videoCheck);if(skipButton!=null)skipButton.setVisibility(View.GONE);if(player!=null){position=Math.max(0,player.getCurrentPosition());playWhenReady=player.getPlayWhenReady();if(releaseAssistance||transcodeSession.isEmpty())report("Stopped");video.setPlayer(null);player.release();player=null;TvPlayerFactory.clearAssView(video.getSubtitleView());}if(releaseAssistance)clearAssistance();updatePlaybackOverlay();}
+        if(seekThumbnails!=null)seekThumbnails.reset();if(subtitleOffsets!=null){subtitleOffsets.close();subtitleOffsets=null;}cancelConfirm();if(danmakuDialog!=null)danmakuDialog.dismiss();danmakuSaving=false;danmakuRevision++;if(danmaku!=null){danmaku.close();danmaku=null;}if(translation!=null){translation.close();translation=null;}cancelCreditsCountdown();creditsSkipCancelled=false;hideSeekProgress();timer.removeCallbacks(progress);timer.removeCallbacks(skipCheck);timer.removeCallbacks(videoCheck);timer.removeCallbacks(liveChaptersCheck);if(skipButton!=null)skipButton.setVisibility(View.GONE);if(player!=null){position=Math.max(0,player.getCurrentPosition());playWhenReady=player.getPlayWhenReady();if(releaseAssistance||transcodeSession.isEmpty())report("Stopped");video.setPlayer(null);player.release();player=null;TvPlayerFactory.clearAssView(video.getSubtitleView());}if(releaseAssistance)clearAssistance();updatePlaybackOverlay();}
     @Override protected void onStart(){super.onStart();if(!LoginGate.isSatisfied()&&api.session.persist()!=SessionStore.PERSIST_FULL)return;foreground=true;if(info!=null&&player==null)startSource();}
     private void cancelConfirm(){timer.removeCallbacks(confirmLongPress);confirmPress=null;confirmLongPressed=false;}
     @Override protected void onPause(){cancelConfirm();cancelCreditsCountdown();hideSeekProgress();super.onPause();}
