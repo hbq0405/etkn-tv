@@ -79,6 +79,9 @@ public final class PlayerActivity extends TvActivity {
     private ProgressBar playbackLoading;
     private int skipMode,subtitleSize;
     private long skipTarget=-1;
+    private SkipSegments.Segment activeSkipSegment;
+    private String initialSkipNotice="已跳过片头";
+    private final java.util.Set<String> autoSkippedSegments=new java.util.HashSet<>();
     private long creditsCountdownStartedAt=-1;
     private long pendingSeekPosition=-1;
     private boolean seekKeys,focusNextWhenLoaded;
@@ -371,8 +374,10 @@ public final class PlayerActivity extends TvActivity {
             if(subtitleIndex==-1)preferences.setTrackTypeDisabled(C.TRACK_TYPE_TEXT,true);
             else if(subtitleIndex>=0)preferences.setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false);
             player.setTrackSelectionParameters(preferences.build());
+            autoSkippedSegments.clear();
             JSONArray chapters=source.optJSONArray("Chapters");long duration=source.optLong("RunTimeTicks",0)/10000;long startPosition=SkipSegments.initialPosition(chapters,position,duration,skipMode==TvPreferences.SKIP_AUTO&&playWhenReady);
-            SkipSegments.Segment startSegment=SkipSegments.at(chapters,Math.max(0,position),duration);introSkippedAtStart=skipMode==TvPreferences.SKIP_AUTO&&playWhenReady&&startPosition>Math.max(0,position)&&startSegment!=null&&"跳过片头".equals(startSegment.label);
+            SkipSegments.Segment startSegment=SkipSegments.at(chapters,Math.max(0,position),duration);introSkippedAtStart=skipMode==TvPreferences.SKIP_AUTO&&playWhenReady&&startPosition>Math.max(0,position)&&startSegment!=null&&startSegment.end<duration;
+            if(introSkippedAtStart){initialSkipNotice=startSegment.notice;autoSkippedSegments.add(startSegment.key());}else initialSkipNotice="已跳过片头";
             playbackTiming.event("initial_position","position_ms="+startPosition);
             player.setMediaItem(new MediaItem.Builder().setUri(address).setTag(source).setSubtitleConfigurations(subtitles).build(),startPosition);
             reportedStart=false;
@@ -390,7 +395,7 @@ public final class PlayerActivity extends TvActivity {
                 @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){if(reason==Player.DISCONTINUITY_REASON_SEEK||reason==Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT){if(playbackNetwork!=null)playbackNetwork.afterSeek(android.os.SystemClock.elapsedRealtime());if(musicVideoAudio!=null)musicVideoAudio.resyncAfterSeek();}}
                 @Override public void onVideoSizeChanged(VideoSize size){applyVideoRotation(size);}
                 @Override public void onTracksChanged(Tracks tracks){applyInitialTrack(C.TRACK_TYPE_AUDIO);applyInitialTrack(C.TRACK_TYPE_TEXT);if(subtitleOffsets!=null)subtitleOffsets.selectedChanged();updateTrackButtons();}
-                @Override public void onPlaybackStateChanged(int state){playbackTiming.event("state_"+state,"position_ms="+(player==null?-1:player.getCurrentPosition())+" buffered_ms="+(player==null?-1:player.getTotalBufferedDuration()));if(state==Player.STATE_READY&&!reportedStart){reportedStart=true;report("Started");timer.postDelayed(progress,10000);hideLoading();status.setVisibility(View.GONE);updateTrackButtons();if(introSkippedAtStart){introSkippedAtStart=false;showSkipNotice("已跳过片头",2200);}if(autoTranscodeNoticePending){autoTranscodeNoticePending=false;autoTranscodeNoticeUntil=android.os.SystemClock.elapsedRealtime()+4000;showUnifiedNotice("已自动转码",4000);}}if(state==Player.STATE_ENDED)advanceQueue();}
+                @Override public void onPlaybackStateChanged(int state){playbackTiming.event("state_"+state,"position_ms="+(player==null?-1:player.getCurrentPosition())+" buffered_ms="+(player==null?-1:player.getTotalBufferedDuration()));if(state==Player.STATE_READY&&!reportedStart){reportedStart=true;report("Started");timer.postDelayed(progress,10000);hideLoading();status.setVisibility(View.GONE);updateTrackButtons();if(introSkippedAtStart){introSkippedAtStart=false;showSkipNotice(initialSkipNotice,2200);}if(autoTranscodeNoticePending){autoTranscodeNoticePending=false;autoTranscodeNoticeUntil=android.os.SystemClock.elapsedRealtime()+4000;showUnifiedNotice("已自动转码",4000);}}if(state==Player.STATE_ENDED)advanceQueue();}
                 @Override public void onPlayerError(PlaybackException error){handlePlayerError(error);}
             });
             applyDanmakuState(info.optJSONObject("Danmaku"));
@@ -412,14 +417,14 @@ public final class PlayerActivity extends TvActivity {
     private void message(String value){hideLoading();showUnifiedNotice(value,0);}
     void showUnifiedNotice(String value,long duration){if(skipNotice==null)return;timer.removeCallbacks(hideSkipNotice);TvNotice.style(skipNotice,this);skipNotice.setText(value);skipNotice.setVisibility(View.VISIBLE);skipNotice.bringToFront();if(skipButton!=null)skipButton.setVisibility(View.GONE);if(duration>0)timer.postDelayed(hideSkipNotice,duration);}
     private void showSkipNotice(String value,long hideAfter){showUnifiedNotice(value,hideAfter);}
-    private void cancelCreditsCountdown(){timer.removeCallbacks(creditsCountdown);creditsCountdownStartedAt=-1;if(skipNotice!=null&&skipNotice.getText().toString().startsWith("即将跳过片尾"))hideSkipNotice.run();}
+    private void cancelCreditsCountdown(){timer.removeCallbacks(creditsCountdown);creditsCountdownStartedAt=-1;if(skipNotice!=null&&skipNotice.getText().toString().startsWith("即将跳过"))hideSkipNotice.run();}
     private void updateCreditsCountdown(){
         if(player==null)return;long duration=player.getDuration();SkipSegments.Segment segment=SkipSegments.at(source.optJSONArray("Chapters"),player.getCurrentPosition(),duration);
         if(segment==null||segment.end!=duration){cancelCreditsCountdown();creditsSkipCancelled=false;return;}
         if(!player.isPlaying()||creditsSkipCancelled){cancelCreditsCountdown();return;}
         long remaining=5000-(android.os.SystemClock.elapsedRealtime()-creditsCountdownStartedAt);
-        if(remaining<=0){skipTarget=segment.end;cancelCreditsCountdown();skipSegment();return;}
-        showSkipNotice("即将跳过片尾 "+((remaining+999)/1000),0);timer.postDelayed(creditsCountdown,Math.min(1000,remaining));
+        if(remaining<=0){activeSkipSegment=segment;skipTarget=segment.end;cancelCreditsCountdown();skipSegment();return;}
+        showSkipNotice("即将跳过"+segment.target+" "+((remaining+999)/1000),0);timer.postDelayed(creditsCountdown,Math.min(1000,remaining));
     }
     private void handlePlayerError(PlaybackException error){
         if(enhancedSubtitles&&TvPlayerFactory.subtitleFailure(error)){stopPlayer(false);enhancedSubtitles=false;TvNotice.show(this,"特效字幕异常，已切换兼容字幕",Toast.LENGTH_LONG);startSource();return;}
@@ -482,13 +487,16 @@ public final class PlayerActivity extends TvActivity {
     private void updateSkip(){
         SkipSegments.Segment segment=skipMode==TvPreferences.SKIP_OFF||pendingSeekPosition>=0||player.getPlaybackState()!=Player.STATE_READY?null:SkipSegments.at(source.optJSONArray("Chapters"),player.getCurrentPosition(),player.getDuration());
         if(segment==null){cancelCreditsCountdown();creditsSkipCancelled=false;}
+        activeSkipSegment=segment;
         skipTarget=segment==null?-1:segment.end;
         if(segment!=null&&skipMode==TvPreferences.SKIP_AUTO){
             if(segment.end==player.getDuration()){
                 if(player.isPlaying()&&!creditsSkipCancelled){if(creditsCountdownStartedAt<0){creditsCountdownStartedAt=android.os.SystemClock.elapsedRealtime();updateCreditsCountdown();}}else cancelCreditsCountdown();
                 return;
             }
-            creditsSkipCancelled=false;cancelCreditsCountdown();if(player.isPlaying()){skipSegment();return;}
+            creditsSkipCancelled=false;cancelCreditsCountdown();
+            if(player.isPlaying()&&!autoSkippedSegments.contains(segment.key())){skipSegment();return;}
+            return;
         }
         if(segment!=null&&skipMode==TvPreferences.SKIP_BUTTON&&!seekKeys&&!episodePanel.isShown()&&skipNotice.getVisibility()!=View.VISIBLE){skipButton.setText(segment.label);skipButton.setVisibility(View.VISIBLE);}else{if(skipButton.isFocused()){if(controls.getVisibility()==View.VISIBLE)audioButton.requestFocus();else video.requestFocus();}skipButton.setVisibility(View.GONE);}
     }
@@ -499,9 +507,14 @@ public final class PlayerActivity extends TvActivity {
     }
     private void skipSegment(){
         if(player==null||skipTarget<0)return;
+        SkipSegments.Segment seg=activeSkipSegment;
         if(skipTarget==player.getDuration()){
-            cancelCreditsCountdown();completedByCredits=true;skipTarget=-1;stopPlayer();advanceQueue();
-        }else{if(skipMode==TvPreferences.SKIP_AUTO)showSkipNotice("已跳过片头",2200);player.seekTo(skipTarget);updateSkip();}
+            cancelCreditsCountdown();completedByCredits=true;skipTarget=-1;activeSkipSegment=null;stopPlayer();advanceQueue();
+        }else{
+            if(seg!=null)autoSkippedSegments.add(seg.key());
+            if(skipMode==TvPreferences.SKIP_AUTO)showSkipNotice(seg!=null?seg.notice:"已跳过片头",2200);
+            player.seekTo(skipTarget);updateSkip();
+        }
     }
     private static final class TrackRef{
         final Tracks.Group group;final int index;

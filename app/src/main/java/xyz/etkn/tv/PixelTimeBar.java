@@ -68,14 +68,21 @@ public final class PixelTimeBar extends DefaultTimeBar {
         canvas.drawText(time(current),left,dp(14),paint);paint.setTextAlign(Paint.Align.RIGHT);canvas.drawText(time(length),right,dp(14),paint);
         if(length<=0||chapters==null)return;
         paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(dp(10));paint.setStrokeWidth(dp(1));
-        for(int i=0;i<chapters.length();i++){
-            JSONObject chapter=chapters.optJSONObject(i);if(chapter==null)continue;String type=chapter.optString("MarkerType");
-            if(!type.equals("IntroStart")&&!type.equals("IntroEnd")&&!type.equals("CreditsStart"))continue;
-            long ticks=chapter.optLong("StartPositionTicks",-1);if(ticks<0)continue;long value=ticks/10000;if(value>=length)continue;
-            float x=left+inset+width*value/length;paint.setColor(0xffbcebe0);canvas.drawLine(x,top-dp(5),x,top-dp(1),paint);
-            if(type.equals("IntroEnd"))continue;
-            String label=type.equals("IntroStart")?"片头":"片尾";
-            float textWidth=paint.measureText(label);float textX=Math.max(left,Math.min(x-textWidth/2,right-textWidth));paint.setTextAlign(Paint.Align.LEFT);canvas.drawText(label,textX,top-dp(9),paint);
+        for(SkipSegments.Region region:SkipSegments.regions(chapters,length)){
+            int color="commercial".equals(region.type)?0xffff9b73:"preview".equals(region.type)?0xffc7a6ff:0xffbcebe0;
+            float sx=left+inset+width*region.start/length;
+            paint.setColor(color);
+            canvas.drawLine(sx,top-dp(5),sx,top-dp(1),paint);
+            if(region.end<length){
+                float ex=left+inset+width*region.end/length;
+                canvas.drawLine(ex,top-dp(5),ex,top-dp(1),paint);
+            }
+            if(region.label!=null&&!region.label.isEmpty()){
+                float textWidth=paint.measureText(region.label);
+                float textX=Math.max(left,Math.min(sx-textWidth/2,right-textWidth));
+                paint.setTextAlign(Paint.Align.LEFT);
+                canvas.drawText(region.label,textX,top-dp(9),paint);
+            }
         }
     }
     @Override public boolean onTouchEvent(android.view.MotionEvent event){
