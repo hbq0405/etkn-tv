@@ -18,7 +18,7 @@ import okhttp3.*;
 @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
 final class BlurayInput implements AutoCloseable {
     private static final int CHUNK=1024*1024, CACHE_CHUNKS=8;
-    private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(30,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS).build();
+    private static final OkHttpClient HTTP=new OkHttpClient.Builder().addInterceptor(ServerRoute::media).connectTimeout(30,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS).build();
     private static final Pattern CONTENT_RANGE=Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private final DataSource.Factory factory;
     private final Uri uri;

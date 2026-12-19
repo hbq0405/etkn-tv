@@ -72,7 +72,7 @@ public final class SetupActivity extends TvActivity {
     private void loadServerBrand(String address){
         int generation=++serverBrandGeneration;if(serverBrand==null)return;
         String value=address==null?"":address.trim();if(value.isEmpty()){serverBrand.setText("ETKN 媒体服务器");return;}
-        IO.execute(()->{String name="";try{name=api.request(EtknApi.normalizeServer(value),"","GET","/api/tv/System/Info/Public",null).optString("ServerName").trim();}catch(Exception ignored){}
+        IO.execute(()->{String name="";try{name=LanDiscovery.resolve(EtknApi.normalizeServer(value),7000).optString("name").trim();}catch(Exception ignored){}
             String result=name;runOnUiThread(()->{if(generation==serverBrandGeneration&&!isFinishing()&&!isDestroyed()&&serverBrand!=null)serverBrand.setText(result.isEmpty()?"ETKN 媒体服务器":result);});
         });
     }

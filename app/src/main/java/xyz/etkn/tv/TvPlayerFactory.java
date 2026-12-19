@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 final class TvPlayerFactory {
     private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(30,TimeUnit.SECONDS)
         .readTimeout(10,TimeUnit.SECONDS).connectionPool(new ConnectionPool(5,5,TimeUnit.MINUTES))
+        .addInterceptor(ServerRoute::media)
         .addInterceptor(chain->chain.withReadTimeout(mediaReadTimeoutSeconds(chain.request().url().encodedPath()),TimeUnit.SECONDS).proceed(chain.request())).build();
     static int mediaReadTimeoutSeconds(String path){
         return path.startsWith("/api/tv/Transcodes/")&&path.endsWith(".ts")?65:10;

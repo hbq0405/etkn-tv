@@ -27,6 +27,12 @@ final class SessionStore {
     private String rememberAdminKey(String address,String id){return "remember-admin/"+new org.json.JSONArray().put(address).put(id);}
     boolean rememberAdmin(String address,String id){return prefs.getBoolean(rememberAdminKey(address,id),false);}
     void setRememberAdmin(String address,String id,boolean enabled)throws Exception{if(!prefs.edit().putBoolean(rememberAdminKey(address,id),enabled).commit())throw new Exception("无法保存记住登录设置，请重试");}
+    void restoreRoute(String address) {
+        ServerRoute.restore(address,prefs.getString("route-id/"+address,""));
+    }
+    private SharedPreferences.Editor sessionEditor(String address){
+        return prefs.edit().putString("route-id/"+address,ServerRoute.identity(address));
+    }
     String server() { return prefs.getString("server", ""); }
     String userId() { return persist()==PERSIST_NONE ? (memoryUserId==null?"":memoryUserId) : prefs.getString("userId", ""); }
     String name() { return persist()==PERSIST_NONE ? (memoryName==null?"":memoryName) : prefs.getString("name", ""); }
@@ -91,7 +97,7 @@ final class SessionStore {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
         String encrypted = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(cipher.doFinal(token.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
         String registry=SavedAccounts.upsert(prefs.getString("accounts","[]"),userId,name,encrypted);
-        prefs.edit().putString("accounts",registry).putString("server", server).putString("userId", userId).putString("name", name).putString("token", encrypted).putInt("persist",PERSIST_FULL).putBoolean("mediaEntryVerified",true).apply();
+        sessionEditor(server).putString("accounts",registry).putString("server", server).putString("userId", userId).putString("name", name).putString("token", encrypted).putInt("persist",PERSIST_FULL).putBoolean("mediaEntryVerified",true).apply();
         endTemporarySession();
         LoginGate.satisfy();
     }
@@ -102,7 +108,7 @@ final class SessionStore {
         String registry=persist==PERSIST_ACCOUNT
                 ?SavedAccounts.upsert(prefs.getString("accounts","[]"),userId,name,"")
                 :SavedAccounts.remove(prefs.getString("accounts","[]"),userId);
-        SharedPreferences.Editor edit=prefs.edit().putString("accounts",registry).putString("server",server).putInt("persist",persist).remove("token").putBoolean("mediaEntryVerified",true);
+        SharedPreferences.Editor edit=sessionEditor(server).putString("accounts",registry).putString("server",server).putInt("persist",persist).remove("token").putBoolean("mediaEntryVerified",true);
         if(persist==PERSIST_NONE)edit.remove("userId").remove("name");
         else edit.putString("userId",userId).putString("name",name);
         if(!edit.commit())throw new Exception("无法清除已保存的登录凭据，请重试");

@@ -23,7 +23,7 @@ final class EtknApi {
     final String userId;
     final java.io.File cacheDir;
     private final Context context;
-    EtknApi(Context context) { this.context=context.getApplicationContext();session = new SessionStore(context); server = session.server(); token = session.token(); userId=session.userId(); cacheDir=new java.io.File(context.getCacheDir(),"artwork"); }
+    EtknApi(Context context) { this.context=context.getApplicationContext();session = new SessionStore(context); server = session.server(); session.restoreRoute(server); token = session.token(); userId=session.userId(); cacheDir=new java.io.File(context.getCacheDir(),"artwork"); }
     static String encode(Object value) { try { return URLEncoder.encode(String.valueOf(value), "UTF-8"); } catch(java.io.UnsupportedEncodingException impossible) { throw new AssertionError(impossible); } }
     static String tmdbImage(String path, String size) { return path == null || path.isEmpty() ? "" : "https://image.tmdb.org/t/p/" + size + path; }
     static String normalizeServer(String input) throws Exception {
@@ -46,7 +46,24 @@ final class EtknApi {
     }
     private JSONObject request(String origin, String access, String method, String path, JSONObject body, android.os.CancellationSignal cancellation) throws Exception {
         if(cancellation!=null)cancellation.throwIfCanceled();
-        HttpURLConnection conn = (HttpURLConnection) new URL(origin + path).openConnection();
+        String endpoint=ServerRoute.endpoint(origin);
+        try {
+            return exchange(origin,endpoint,access,method,path,body,cancellation);
+        } catch (java.io.IOException failure) {
+            if(cancellation!=null)cancellation.throwIfCanceled();
+            // Never replay a write after its body may have reached the server.
+            if(!"GET".equals(method) && !(failure instanceof java.net.ConnectException)
+                    && !(failure instanceof java.net.UnknownHostException) && !(failure instanceof java.net.NoRouteToHostException)){
+                ServerRoute.invalidate(origin,endpoint);
+                throw failure;
+            }
+            String updated=ServerRoute.refresh(origin,endpoint);
+            if(updated.equals(endpoint))throw failure;
+            return exchange(origin,updated,access,method,path,body,cancellation);
+        }
+    }
+    private JSONObject exchange(String origin,String endpoint,String access,String method,String path,JSONObject body,android.os.CancellationSignal cancellation)throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(endpoint + path).openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(7000); conn.setReadTimeout(("POST".equals(method)&&(path.contains("/FolderCover?")||path.contains("/FacetArtwork?")))?180000:(path.contains("/discover/pt-resources")?60000:35000)); conn.setRequestMethod(method);
         conn.setRequestProperty("Accept", "application/json");
@@ -65,7 +82,7 @@ final class EtknApi {
                 try (java.io.OutputStream stream = conn.getOutputStream()) { stream.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
             }
             int status = conn.getResponseCode();
-            if (status >= 300 && status < 400) throw new Exception("服务器地址发生跳转，请使用最终地址登录");
+            if (status >= 300 && status < 400) throw new java.io.IOException("服务器地址发生跳转，请检查媒体入口");
             InputStream stream = status < 400 ? conn.getInputStream() : conn.getErrorStream();
             String text = stream == null ? "" : readText(stream);
             JSONObject json;
