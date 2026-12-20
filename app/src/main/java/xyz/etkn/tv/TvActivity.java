@@ -40,7 +40,7 @@ abstract class TvActivity extends Activity {
     private void refreshAccountPreference(){if(!appearanceForeground||accountPreferenceLoading||api.token.isEmpty())return;accountPreferenceLoading=true;IO.execute(()->{boolean changed=false;try{changed=api.syncAccountPreference();}catch(Exception ignored){}boolean result=changed;runOnUiThread(()->{accountPreferenceLoading=false;if(!isDestroyed()&&appearanceForeground&&result)accountPreferencesChanged();});});}
     void accountPreferencesChanged(){}
     @Override public void setContentView(View view){
-        if(this instanceof PlayerActivity||this instanceof DetailActivity){super.setContentView(view);return;}
+        if(this instanceof PlayerActivity||this instanceof DetailActivity||this instanceof PhotoSlideshowActivity){super.setContentView(view);return;}
         FrameLayout stage=new FrameLayout(this);serverBackground=new AppearanceBackground(this);stage.addView(serverBackground,new FrameLayout.LayoutParams(-1,-1));view.setBackgroundColor(Color.TRANSPARENT);stage.addView(view,new FrameLayout.LayoutParams(-1,-1));super.setContentView(stage);
         updateAppearanceViews();
     }
@@ -52,7 +52,7 @@ abstract class TvActivity extends Activity {
             if(!result.toString().equals(TvAppearance.current.toString())){TvAppearance.save(this,api.server,result);reloadAppearance();}
         });});
     }
-    private boolean forceDarkAppearance(){return this instanceof PlayerActivity||this instanceof DetailActivity;}
+    boolean forceDarkAppearance(){return this instanceof PlayerActivity||this instanceof DetailActivity||this instanceof PhotoSlideshowActivity;}
     boolean appearanceDark(){return forceDarkAppearance()||TvAppearance.dark();}
     int resolveColor(int color){return TvAppearance.resolve(color,forceDarkAppearance());}
     void appearanceChanged(){}

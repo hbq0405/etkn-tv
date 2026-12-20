@@ -114,7 +114,7 @@ public final class HomeActivity extends TvActivity {
     private void handleLaunchIntent(Intent intent){
         if(intent.hasExtra("collection")){try{libraryOrigin="detail";openCollection(new JSONObject(intent.getStringExtra("collection")));}catch(Exception error){loadHome();}}
         else if(intent.hasExtra("facetKind")){try{JSONObject library=new JSONObject().put("Id","facet").put("Name",intent.getStringExtra("facetValue")).put("SourceType","facet");openLibrary(library);libraryOrigin="detail";}catch(Exception error){loadHome();}}
-        else {loadHome();String target=intent.getStringExtra("mainMenuTarget");if(target!=null&&!target.isEmpty())homeTimer.postDelayed(()->{if("library".equals(target))loadLibraries();else if("favorites".equals(target))openFavorites();else if("search".equals(target))search();},120);}
+        else {loadHome();String target=intent.getStringExtra("mainMenuTarget");if(target!=null&&!target.isEmpty())homeTimer.postDelayed(()->{if("library".equals(target))loadLibraries();else if("favorites".equals(target))openFavorites();else if("search".equals(target))search();else if("photos".equals(target))PhotoActivity.open(this,"","照片");},120);}
     }
     @Override void nav(String title,Runnable click){super.nav(title,()->{hideMenu();click.run();});}
     private void showMenu(){previousFocus=getCurrentFocus();homeScroll.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);animateMenuIn(menu);if(nav.getChildCount()>0)nav.getChildAt(0).requestFocus();}
@@ -185,7 +185,7 @@ public final class HomeActivity extends TvActivity {
         ImageView avatar=new ImageView(this);avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);Images.rounded(avatar,dp(19));
         FrameLayout.LayoutParams image=new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.CENTER);account.addView(avatar,image);
         LinearLayout.LayoutParams face=new LinearLayout.LayoutParams(dp(52),dp(44));face.setMargins(0,0,dp(8),0);nav.addView(account,face);account.setOnClickListener(view->{hideMenu();showAccounts();});loadAvatar(avatar);
-        nav("首页",this::loadHome);nav("媒体库",this::loadLibraries);nav("音乐",()->MusicActivity.open(this,"","recommended","","音乐"));nav("收藏",this::openFavorites);nav("搜索",this::search);if(canDiscover)nav("影视探索",()->open(DiscoveryActivity.class));nav("设置",()->open(SettingsActivity.class));
+        nav("首页",this::loadHome);nav("媒体库",this::loadLibraries);nav("音乐",()->MusicActivity.open(this,"","recommended","","音乐"));nav("照片",()->PhotoActivity.open(this,"","照片"));nav("收藏",this::openFavorites);nav("搜索",this::search);if(canDiscover)nav("影视探索",()->open(DiscoveryActivity.class));nav("设置",()->open(SettingsActivity.class));
     }
     private void loadHome(){
         mode="home";selectedGroup=null;selectedLibrary=null;posterGrid=null;loadingMore=false;int request=++revision;homeReloads.clear();renderedShelves.clear();pendingShelves.clear();content.removeAllViews();content.setPadding(0,0,0,dp(24));homeScroll.scrollTo(0,0);status.setText("");
@@ -211,10 +211,10 @@ public final class HomeActivity extends TvActivity {
         org.json.JSONArray identity=new org.json.JSONArray();for(JSONObject library:libraries)identity.put(new org.json.JSONArray().put(library.optString("Id")).put(EtknApi.title(library)));
         if(identity.toString().equals(latestLibraries))return;latestLibraries=identity.toString();
         forgetCards(target);target.removeAllViews();
-        homeReloads.keySet().removeIf(path->(path.contains("/Items/Latest?")||path.contains("/Music?Tab=albums&SortBy=DateCreated")));
-        renderedShelves.keySet().removeIf(path->(path.contains("/Items/Latest?")||path.contains("/Music?Tab=albums&SortBy=DateCreated")));
-        pendingShelves.removeIf(path->(path.contains("/Items/Latest?")||path.contains("/Music?Tab=albums&SortBy=DateCreated")));
-        shelfTickets.keySet().removeIf(path->(path.contains("/Items/Latest?")||path.contains("/Music?Tab=albums&SortBy=DateCreated")));
+        homeReloads.keySet().removeIf(path->(path.contains("/Items/Latest?")||path.contains("/Music?Tab=albums&SortBy=DateCreated")||path.contains("/Photos?library_id=")));
+        renderedShelves.keySet().removeIf(path->(path.contains("/Items/Latest?")||path.contains("/Music?Tab=albums&SortBy=DateCreated")||path.contains("/Photos?library_id=")));
+        pendingShelves.removeIf(path->(path.contains("/Items/Latest?")||path.contains("/Music?Tab=albums&SortBy=DateCreated")||path.contains("/Photos?library_id=")));
+        shelfTickets.keySet().removeIf(path->(path.contains("/Items/Latest?")||path.contains("/Music?Tab=albums&SortBy=DateCreated")||path.contains("/Photos?library_id=")));
         List<LinearLayout> areas=new java.util.ArrayList<>();
         for(JSONObject library:libraries)areas.add(section("最新"+EtknApi.title(library),target));
         // Keep library order while rendering each completed shelf immediately, with at most two requests.
@@ -222,8 +222,10 @@ public final class HomeActivity extends TvActivity {
     }
     private void loadLatestSection(List<JSONObject> libraries,List<LinearLayout> areas,int index,int request){
         if(request!=revision||index>=libraries.size())return;
-        JSONObject library=libraries.get(index);boolean music="music".equals(library.optString("CollectionType"));
-        String path=api.userPath()+(music?"/Music?Tab=albums&SortBy=DateCreated&SortOrder=Descending":"/Items/Latest?IncludeItemTypes="+EtknApi.encode(libraryIncludeTypes(library)))+"&ParentId="+EtknApi.encode(library.optString("Id"))+"&Limit="+homeShelfLimit(132);
+        JSONObject library=libraries.get(index);String collectionType=library.optString("CollectionType");boolean music="music".equals(collectionType),photos="photos".equals(collectionType);
+        String path=photos
+                ?api.userPath()+"/Photos?library_id="+EtknApi.encode(PhotoLogic.normalizeLibraryId(library.optString("Id")))+"&sort=taken_at&order=desc&limit="+homeShelfLimit(132)
+                :api.userPath()+(music?"/Music?Tab=albums&SortBy=DateCreated&SortOrder=Descending":"/Items/Latest?IncludeItemTypes="+EtknApi.encode(libraryIncludeTypes(library)))+"&ParentId="+EtknApi.encode(library.optString("Id"))+"&Limit="+homeShelfLimit(132);
         homeReloads.put(path,()->loadLatestSection(libraries,areas,index,request));
         homeRequest(path,request,result->{
             if(request!=revision)return;
@@ -232,7 +234,16 @@ public final class HomeActivity extends TvActivity {
             if(items.isEmpty()){if(result.optBoolean("unavailable"))area.addView(text("暂时无法加载，请稍后返回首页重试。",14,MUTED));else area.setVisibility(View.GONE);}
             else{
                 HorizontalScrollView scroll=new FocusScroll.Row(this);scroll.setHorizontalScrollBarEnabled(false);scroll.setClipToPadding(false);scroll.setPadding(dp(12),dp(12),dp(12),dp(12));GridLayout shelf=new GridLayout(this);shelf.setClipChildren(false);shelf.setClipToPadding(false);shelf.setRowCount(1);shelf.setColumnCount(items.size());scroll.addView(shelf);area.addView(scroll);
-                for(JSONObject item:items){View card=music?MusicViews.card(this,shelf,item,()->MusicActivity.open(this,library.optString("Id"),"albums",item.optString("Key"),item.optString("Name")),false):mediaCard(shelf,item,()->detail(item),false,false,view->onHomeCardFocused(view,item,false,false));registerHomeCard(card);if(!music)bindActions(card,item);card.setTag(music?item.optString("Key"):item.optString("Id"));if(card.getTag().equals(focused))card.requestFocus();}
+                int photoTotal=result.optInt("total",items.size());
+                for(int itemIdx=0;itemIdx<items.size();itemIdx++){
+                    JSONObject item=items.get(itemIdx);final int startIdx=itemIdx;
+                    View card=photos
+                            ?PhotoViews.photoCard(this,shelf,item,PhotoLogic.VIEW_PORTRAIT,()->PhotoSlideshowActivity.open(this,items,photoTotal,startIdx,library.optString("Id"),PhotoLogic.SORT_TAKEN_AT,"desc",0L,"",0L,"","","","",""),null)
+                            :music
+                                ?MusicViews.card(this,shelf,item,()->MusicActivity.open(this,library.optString("Id"),"albums",item.optString("Key"),item.optString("Name")),false)
+                                :mediaCard(shelf,item,()->detail(item),false,false,view->onHomeCardFocused(view,item,false,false));
+                    registerHomeCard(card);if(!music&&!photos)bindActions(card,item);card.setTag(photos?"photo-"+item.optLong("id"):music?item.optString("Key"):item.optString("Id"));if(card.getTag().equals(focused))card.requestFocus();
+                }
             }
             loadLatestSection(libraries,areas,index+2,request);
         });
@@ -344,7 +355,7 @@ public final class HomeActivity extends TvActivity {
         View target=libraryCards.get(pendingLibraryFocus);pendingLibraryFocus="";if(target==null)target=resumeFirst!=null?resumeFirst:libraryFirst;if(target!=null)target.requestFocus();else content.requestFocus(View.FOCUS_DOWN);
     }
     private void search(){EditText field=input("搜索片库",false);new AlertDialog.Builder(this).setTitle("搜索片库").setView(field).setPositiveButton("搜索",(dialog,which)->{query=field.getText().toString();parent="";selectedLibrary=null;offset=0;listingLimit=0;mode="search";loadItems();}).setNegativeButton("取消",null).show();}
-    private void openLibrary(JSONObject item){if("music".equals(item.optString("CollectionType"))){MusicActivity.open(this,item.optString("Id"),"recommended","",item.optString("Name"));return;}if("group".equals(item.optString("SourceType"))){groupOrigin=mode;selectedGroup=item;loadLibraryGroup();return;}libraryOrigin=mode;selectedLibrary=item;activeCollection=null;folderMode=false;folderId="";folderTitle="";folderTrail.clear();restorePosterId="";restorePosterCount=0;parent=item.optString("Id");TvPreferences prefs=new TvPreferences(this,api);String[] sorting=prefs.librarySort(parent);sortBy=sorting[0];sortOrder=sorting[1];viewMode=prefs.libraryView(parent);playMode=prefs.libraryPlayMode(parent);folderMode=physicalLibrary()&&prefs.libraryFolders(parent);typeFilter="";typeKind="";favoriteOnly=false;mode="items";offset=0;loadItems();}
+    private void openLibrary(JSONObject item){if("music".equals(item.optString("CollectionType"))){MusicActivity.open(this,item.optString("Id"),"recommended","",item.optString("Name"));return;}if("photos".equals(item.optString("CollectionType"))){PhotoActivity.open(this,item.optString("Id"),item.optString("Name"));return;}if("group".equals(item.optString("SourceType"))){groupOrigin=mode;selectedGroup=item;loadLibraryGroup();return;}libraryOrigin=mode;selectedLibrary=item;activeCollection=null;folderMode=false;folderId="";folderTitle="";folderTrail.clear();restorePosterId="";restorePosterCount=0;parent=item.optString("Id");TvPreferences prefs=new TvPreferences(this,api);String[] sorting=prefs.librarySort(parent);sortBy=sorting[0];sortOrder=sorting[1];viewMode=prefs.libraryView(parent);playMode=prefs.libraryPlayMode(parent);folderMode=physicalLibrary()&&prefs.libraryFolders(parent);typeFilter="";typeKind="";favoriteOnly=false;mode="items";offset=0;loadItems();}
     private void loadLibraries(){mode="library";selectedGroup=null;selectedLibrary=null;posterGrid=null;hasMore=false;loadingMore=false;stopCarousel();homeBackdrop.clear();libraryCards.clear();homeScroll.scrollTo(0,0);int request=++revision;status.setText("正在读取媒体库…");async(()->api.get(api.userPath()+"/Views"),result->{if(request!=revision)return;content.removeAllViews();content.setPadding(dp(28),dp(24),dp(28),dp(18));List<JSONObject> items=EtknApi.rows(result);status.setText(items.isEmpty()?"暂无可访问媒体库":"选择媒体库");GridLayout grid=grid(content,192,12,56);for(JSONObject item:items){View card=mediaCard(grid,item,()->openLibrary(item));libraryCards.put(item.optString("Id"),card);}View target=libraryCards.get(pendingLibraryFocus);pendingLibraryFocus="";if(target==null&&grid.getChildCount()>0)target=grid.getChildAt(0);if(target!=null)target.requestFocus();});}
     private void refreshLibraryGroup(){
         View focused=getCurrentFocus();for(java.util.Map.Entry<String,View> entry:libraryCards.entrySet())if(entry.getValue()==focused){pendingLibraryFocus=entry.getKey();break;}loadLibraryGroup();
@@ -556,7 +567,7 @@ public final class HomeActivity extends TvActivity {
     private static String libraryIncludeTypes(JSONObject library){
         return switch(library.optString("CollectionType","mixed")){case "movies"->"Movie";case "tvshows"->"Series";case "homevideos"->"Video";default->"Movie,Series,Video";};
     }
-    private String mediaTypeLabel(JSONObject library){return switch(library.optString("CollectionType","mixed")){case "movies"->"电影";case "tvshows"->"剧集";case "homevideos"->"家庭视频";default->"混合";};}
+    private String mediaTypeLabel(JSONObject library){return switch(library.optString("CollectionType","mixed")){case "movies"->"电影";case "tvshows"->"剧集";case "homevideos"->"家庭视频";case "photos"->"照片";default->"混合";};}
     private String sourceTypeLabel(JSONObject library){return switch(library.optString("SourceType","")){case "path"->"实体库";case "filter"->"筛选库";case "list"->"榜单库";case "personal_recommendation"->"推荐库";case "shared"->"共享库";default->"媒体库";};}
     private String sortLabel(){if(sortBy.isEmpty())return "排序 · 默认";String label=sortBy;for(String[] item:SORTS)if(item[1].equalsIgnoreCase(sortBy)){label=item[0];break;}return "排序 · "+label+(sortBy.equalsIgnoreCase("Random")?"":" "+("Descending".equals(sortOrder)?"降序":"升序"));}
     private void setSort(String field,String direction){sortBy=field;sortOrder=direction;new TvPreferences(this,api).saveLibrarySort(parent,field,direction);loadPosterPage(true);}

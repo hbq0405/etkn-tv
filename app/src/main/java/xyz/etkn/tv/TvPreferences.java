@@ -41,6 +41,16 @@ final class TvPreferences {
     void saveLibraryPlayMode(String id,String mode){prefs.edit().putString(scope+id+"/playmode",mode).apply();}
     boolean libraryFolders(String id){return prefs.getBoolean(scope+id+"/folders",false);}
     void saveLibraryFolders(String id,boolean folders){prefs.edit().putBoolean(scope+id+"/folders",folders).apply();}
+    String photoView(String id){return prefs.getString(scope+"photo/"+id+"/view",PhotoLogic.VIEW_PORTRAIT);}
+    void savePhotoView(String id,String view){prefs.edit().putString(scope+"photo/"+id+"/view",view).apply();}
+    String[] photoSort(String id){return new String[]{prefs.getString(scope+"photo/"+id+"/sort",PhotoLogic.SORT_TAKEN_AT),prefs.getString(scope+"photo/"+id+"/order","desc")};}
+    void savePhotoSort(String id,String field,String direction){prefs.edit().putString(scope+"photo/"+id+"/sort",field).putString(scope+"photo/"+id+"/order",direction).apply();}
+    String photoSlideshowTransition(){return prefs.getString(scope+"photo/slideshow/transition","fade");}
+    void savePhotoSlideshowTransition(String value){prefs.edit().putString(scope+"photo/slideshow/transition",value).apply();}
+    int photoSlideshowInterval(){return PhotoLogic.clampIntervalMs(prefs.getInt(scope+"photo/slideshow/interval",5000));}
+    void savePhotoSlideshowInterval(int ms){prefs.edit().putInt(scope+"photo/slideshow/interval",PhotoLogic.clampIntervalMs(ms)).apply();}
+    String photoSlideshowOrder(){return prefs.getString(scope+"photo/slideshow/order","sequence");}
+    void savePhotoSlideshowOrder(String value){prefs.edit().putString(scope+"photo/slideshow/order",value).apply();}
     private org.json.JSONObject shared(){return TvAppearance.account(context,api.server,api.session.userId());}
     boolean showHomeLibraries(){return shared().optBoolean("show_home_libraries",true);}
     boolean preferMusicVideoAudio(){return shared().optBoolean(MUSIC_VIDEO_AUDIO);}

@@ -37,7 +37,7 @@ final class PlayerChoiceDialog {
                 TextView row=host.text((position==selected?"✓  ":"    ")+labels[position].replace(" ✓"," · 播放中"),16,position==selected?TvActivity.ACCENT:TvActivity.TEXT);
                 row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(host.dp(58));row.setPadding(host.dp(18),host.dp(10),host.dp(18),host.dp(10));row.setMaxLines(2);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 StateListDrawable background=new StateListDrawable();
-                background.addState(new int[]{android.R.attr.state_selected},new LayerDrawable(new android.graphics.drawable.Drawable[]{host.shape(TvActivity.SOFT,0),new FocusPulse(host.dp(12),host.dp(2),TvActivity.ACCENT,host instanceof PlayerActivity)}));
+                background.addState(new int[]{android.R.attr.state_selected},new LayerDrawable(new android.graphics.drawable.Drawable[]{host.shape(TvActivity.SOFT,0),new FocusPulse(host.dp(12),host.dp(2),TvActivity.ACCENT,host.forceDarkAppearance())}));
                 background.addState(new int[]{},host.shape(position==selected?TvActivity.SOFT:Color.TRANSPARENT,0));row.setBackground(background);return row;
             }
         };
