@@ -44,7 +44,7 @@ import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** TV 端全屏照片幻灯播放页：支持 9 种过场（含横/竖百叶窗）、顺序/随机、自动翻页与音乐库歌单背景音乐。 */
+/** TV 端全屏照片幻灯播放页：支持 9 种过场（含横/竖百叶窗）、实时 GPU 美化、顺序/随机、自动翻页与音乐库歌单背景音乐。 */
 public final class PhotoSlideshowActivity extends TvActivity {
     private static volatile List<JSONObject> pendingPhotos;
 
@@ -56,7 +56,9 @@ public final class PhotoSlideshowActivity extends TvActivity {
     private final List<Integer> playOrder = new ArrayList<>();
     private final Random random = new Random();
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final LruCache<Long, Bitmap> bitmapCache = new LruCache<>(4);
+    private final LruCache<Long, Bitmap> bitmapCache = new LruCache<>(3);
+    private final LruCache<String, Bitmap> beautifiedCache = new LruCache<>(3);
+    private final PhotoBeautifier beautifier = new PhotoBeautifier();
 
     // 懒加载后续分页所需筛选参数
     private String libraryId = "", sort = PhotoLogic.SORT_TAKEN_AT, order = "desc";
@@ -72,7 +74,11 @@ public final class PhotoSlideshowActivity extends TvActivity {
     private boolean randomOrder = false;
     private String transition = "fade";
     private int intervalMs = 5000;
+    private String beautifyPreset = PhotoBeautifyMath.PRESET_AUTO;
+    private int beautifyStrength = PhotoBeautifyMath.DEFAULT_STRENGTH;
+    private boolean comparingOriginal = false;
     private int slideTicket = 0;
+    private int beautifyTicket = 0;
     private boolean hudVisible = false;
 
     // 背景音乐状态（仅限音乐库歌单）
@@ -85,8 +91,8 @@ public final class PhotoSlideshowActivity extends TvActivity {
     // 视图
     private BlindsPhotoView backView, frontView;
     private LinearLayout hudContainer;
-    private TextView captionView, counterView, bgmBadgeView, centerBadgeView;
-    private Button playPauseButton, orderButton, transitionButton, intervalButton, bgmButton, infoButton;
+    private TextView captionView, counterView, bgmBadgeView, compareBadgeView, centerBadgeView;
+    private Button playPauseButton, beautifyButton, strengthButton, compareButton, orderButton, transitionButton, intervalButton, bgmButton, infoButton;
     private ValueAnimator activeBlindsAnimator;
 
     private final Runnable autoAdvanceTask = () -> {
@@ -162,6 +168,8 @@ public final class PhotoSlideshowActivity extends TvActivity {
         transition = prefs.photoSlideshowTransition();
         intervalMs = PhotoLogic.clampIntervalMs(prefs.photoSlideshowInterval());
         randomOrder = "random".equals(prefs.photoSlideshowOrder());
+        beautifyPreset = prefs.photoSlideshowBeautify();
+        beautifyStrength = prefs.photoSlideshowBeautifyStrength();
 
         FrameLayout stage = new FrameLayout(this);
         stage.setBackgroundColor(Color.BLACK);
@@ -170,6 +178,18 @@ public final class PhotoSlideshowActivity extends TvActivity {
         frontView = new BlindsPhotoView(this);
         stage.addView(backView, new FrameLayout.LayoutParams(-1, -1));
         stage.addView(frontView, new FrameLayout.LayoutParams(-1, -1));
+
+        // 左上角原图对比提示（仅在开启对比原图时显示）
+        compareBadgeView = text("原图对比中 · 点「恢复美化」或切图恢复", 12, Color.WHITE);
+        compareBadgeView.setPadding(dp(14), dp(6), dp(14), dp(6));
+        GradientDrawable compareBg = new GradientDrawable();
+        compareBg.setColor(Color.argb(175, 22, 28, 40));
+        compareBg.setCornerRadius(dp(18));
+        compareBadgeView.setBackground(compareBg);
+        compareBadgeView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams compareParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        compareParams.setMargins(dp(24), dp(20), dp(24), 0);
+        stage.addView(compareBadgeView, compareParams);
 
         // 右上角轻量 BGM 状态提示
         bgmBadgeView = text("", 12, Color.WHITE);
@@ -221,6 +241,9 @@ public final class PhotoSlideshowActivity extends TvActivity {
         btnScroll.addView(btnRow);
 
         playPauseButton = button("暂停", this::togglePlayPause);
+        beautifyButton = button("", this::chooseBeautifyPreset);
+        strengthButton = button("", this::chooseBeautifyStrength);
+        compareButton = button("对比原图", this::toggleCompareOriginal);
         orderButton = button("", this::toggleOrder);
         transitionButton = button("", this::chooseTransition);
         intervalButton = button("", this::chooseInterval);
@@ -228,6 +251,9 @@ public final class PhotoSlideshowActivity extends TvActivity {
         infoButton = button("照片信息", this::showCurrentPhotoInfo);
 
         btnRow.addView(playPauseButton);
+        btnRow.addView(beautifyButton);
+        btnRow.addView(strengthButton);
+        btnRow.addView(compareButton);
         btnRow.addView(orderButton);
         btnRow.addView(transitionButton);
         btnRow.addView(intervalButton);
@@ -363,6 +389,15 @@ public final class PhotoSlideshowActivity extends TvActivity {
         counterView.setText((orderCursor + 1) + " / " + totalDisplay);
 
         playPauseButton.setText(playing ? "暂停" : "播放");
+        boolean beautifyOn = isBeautifyActive();
+        beautifyButton.setText("美化 · " + PhotoBeautifyMath.presetShortLabel(beautifyPreset));
+        strengthButton.setText("强度 · " + beautifyStrength + "%");
+        strengthButton.setVisibility(beautifyOn ? View.VISIBLE : View.GONE);
+        compareButton.setText(comparingOriginal ? "恢复美化" : "对比原图");
+        compareButton.setVisibility(beautifyOn ? View.VISIBLE : View.GONE);
+        if (compareBadgeView != null) {
+            compareBadgeView.setVisibility(beautifyOn && comparingOriginal ? View.VISIBLE : View.GONE);
+        }
         orderButton.setText("顺序 · " + (randomOrder ? "随机" : "顺序"));
         transitionButton.setText("过场 · " + PhotoLogic.transitionLabel(transition));
         intervalButton.setText("间隔 · " + PhotoLogic.intervalLabel(intervalMs));
@@ -396,15 +431,25 @@ public final class PhotoSlideshowActivity extends TvActivity {
         loadMorePhotosIfNeeded(false);
     }
 
+    private boolean isBeautifyActive() {
+        return !PhotoBeautifyMath.PRESET_OFF.equals(beautifyPreset) && beautifyStrength > 0;
+    }
+
+    private static String beautifyCacheKey(long assetId, String preset, int strength) {
+        return assetId + "|" + preset + "|" + strength;
+    }
+
     private void showCurrentSlide(int direction, boolean immediate) {
         JSONObject photo = currentPhoto();
         if (photo == null) return;
         final long assetId = photo.optLong("id", 0);
+        comparingOriginal = false;
         final int ticket = ++slideTicket;
+        ++beautifyTicket;
         updateHudTexts();
         handler.removeCallbacks(autoAdvanceTask);
 
-        loadPhotoBitmap(assetId, bitmap -> {
+        loadSlideBitmap(assetId, isBeautifyActive(), bitmap -> {
             if (ticket != slideTicket || isFinishing() || isDestroyed()) return;
             if (bitmap == null) {
                 if (photos.size() > 1 && playing) {
@@ -418,16 +463,76 @@ public final class PhotoSlideshowActivity extends TvActivity {
         });
     }
 
+    private void applyBeautifyToCurrentSlide() {
+        JSONObject photo = currentPhoto();
+        if (photo == null) return;
+        final long assetId = photo.optLong("id", 0);
+        final int sTicket = slideTicket;
+        final int bTicket = ++beautifyTicket;
+        boolean wantBeautify = isBeautifyActive() && !comparingOriginal;
+        loadSlideBitmap(assetId, wantBeautify, bitmap -> {
+            if (sTicket != slideTicket || bTicket != beautifyTicket || isFinishing() || isDestroyed()) return;
+            if (bitmap != null && !bitmap.isRecycled()) {
+                frontView.setBitmap(bitmap);
+                if (wantBeautify) preloadNeighbor(1);
+            }
+        });
+    }
+
     private void preloadNeighbor(int offset) {
         if (playOrder.size() <= 1) return;
         int nextIdx = (orderCursor + offset + playOrder.size()) % playOrder.size();
         int photoIdx = playOrder.get(nextIdx);
         if (photoIdx >= 0 && photoIdx < photos.size()) {
             long assetId = photos.get(photoIdx).optLong("id", 0);
-            if (assetId > 0 && bitmapCache.get(assetId) == null) {
-                loadPhotoBitmap(assetId, ignored -> {});
+            if (assetId <= 0) return;
+            boolean wantBeautify = isBeautifyActive();
+            if (!wantBeautify) {
+                if (bitmapCache.get(assetId) == null) {
+                    loadPhotoBitmap(assetId, ignored -> {});
+                }
+                return;
+            }
+            String bKey = beautifyCacheKey(assetId, beautifyPreset, beautifyStrength);
+            if (beautifiedCache.get(bKey) == null) {
+                loadSlideBitmap(assetId, true, ignored -> {});
             }
         }
+    }
+
+    private void loadSlideBitmap(long assetId, boolean applyBeautify, Consumer<Bitmap> callback) {
+        if (!applyBeautify || !isBeautifyActive()) {
+            loadPhotoBitmap(assetId, callback);
+            return;
+        }
+        final String preset = beautifyPreset;
+        final int strength = beautifyStrength;
+        final String bKey = beautifyCacheKey(assetId, preset, strength);
+        Bitmap cachedEnhanced = beautifiedCache.get(bKey);
+        if (cachedEnhanced != null && !cachedEnhanced.isRecycled()) {
+            callback.accept(cachedEnhanced);
+            return;
+        }
+        loadPhotoBitmap(assetId, original -> {
+            if (original == null || original.isRecycled() || isFinishing() || isDestroyed()) {
+                callback.accept(original);
+                return;
+            }
+            Bitmap hit = beautifiedCache.get(bKey);
+            if (hit != null && !hit.isRecycled()) {
+                callback.accept(hit);
+                return;
+            }
+            beautifier.beautifyAsync(original, preset, strength, rendered -> runOnUiThread(() -> {
+                Bitmap chosen = (rendered != null && !rendered.isRecycled()) ? rendered : original;
+                if (chosen != original && !chosen.isRecycled()) {
+                    beautifiedCache.put(bKey, chosen);
+                }
+                if (!isFinishing() && !isDestroyed()) {
+                    callback.accept(chosen);
+                }
+            }));
+        });
     }
 
     private void loadPhotoBitmap(long assetId, Consumer<Bitmap> callback) {
@@ -682,6 +787,72 @@ public final class PhotoSlideshowActivity extends TvActivity {
         if (hudVisible) scheduleHudAutoHide();
     }
 
+    private void chooseBeautifyPreset() {
+        handler.removeCallbacks(autoHideHudTask);
+        int selected = Math.max(0, Arrays.asList(PhotoBeautifyMath.PRESET_KEYS).indexOf(beautifyPreset));
+        AlertDialog dialog = PlayerChoiceDialog.create(
+                this,
+                "幻灯片实时美化",
+                PhotoBeautifyMath.PRESET_LABELS,
+                selected,
+                (choice, index) -> {
+                    choice.dismiss();
+                    beautifyPreset = PhotoBeautifyMath.PRESET_KEYS[index];
+                    comparingOriginal = false;
+                    new TvPreferences(this, api).savePhotoSlideshowBeautify(beautifyPreset);
+                    updateHudTexts();
+                    showCenterBadge(PhotoBeautifyMath.PRESET_OFF.equals(beautifyPreset)
+                            ? "已关闭实时美化（显示原图）"
+                            : "美化：" + PhotoBeautifyMath.presetShortLabel(beautifyPreset) + "（" + beautifyStrength + "%）");
+                    applyBeautifyToCurrentSlide();
+                    scheduleHudAutoHide();
+                },
+                460);
+        dialog.setOnDismissListener(d -> scheduleHudAutoHide());
+        dialog.show();
+    }
+
+    private void chooseBeautifyStrength() {
+        if (!isBeautifyActive()) return;
+        handler.removeCallbacks(autoHideHudTask);
+        int selected = 2;
+        for (int i = 0; i < PhotoBeautifyMath.STRENGTH_OPTIONS.length; i++) {
+            if (PhotoBeautifyMath.STRENGTH_OPTIONS[i] == beautifyStrength) {
+                selected = i;
+                break;
+            }
+        }
+        AlertDialog dialog = PlayerChoiceDialog.create(
+                this,
+                "美化强度",
+                PhotoBeautifyMath.STRENGTH_LABELS,
+                selected,
+                (choice, index) -> {
+                    choice.dismiss();
+                    beautifyStrength = PhotoBeautifyMath.STRENGTH_OPTIONS[index];
+                    comparingOriginal = false;
+                    new TvPreferences(this, api).savePhotoSlideshowBeautifyStrength(beautifyStrength);
+                    updateHudTexts();
+                    showCenterBadge("美化强度：" + beautifyStrength + "%");
+                    applyBeautifyToCurrentSlide();
+                    scheduleHudAutoHide();
+                },
+                400);
+        dialog.setOnDismissListener(d -> scheduleHudAutoHide());
+        dialog.show();
+    }
+
+    private void toggleCompareOriginal() {
+        if (!isBeautifyActive()) return;
+        comparingOriginal = !comparingOriginal;
+        updateHudTexts();
+        showCenterBadge(comparingOriginal
+                ? "对比原图"
+                : "恢复美化：" + PhotoBeautifyMath.presetShortLabel(beautifyPreset));
+        applyBeautifyToCurrentSlide();
+        if (hudVisible) scheduleHudAutoHide();
+    }
+
     private void chooseTransition() {
         handler.removeCallbacks(autoHideHudTask);
         int selected = Math.max(0, Arrays.asList(PhotoLogic.TRANSITION_KEYS).indexOf(transition));
@@ -918,6 +1089,8 @@ public final class PhotoSlideshowActivity extends TvActivity {
             bgmOwnedBySlideshow = false;
             MusicPlayback.stop();
         }
+        beautifier.release();
+        beautifiedCache.evictAll();
         bitmapCache.evictAll();
         super.onDestroy();
     }

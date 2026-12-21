@@ -94,4 +94,63 @@ public class PhotoLogicTest {
         List<Integer> seq = PhotoLogic.buildPlayOrder(5, 2, false, new Random(42));
         assertEquals(List.of(0, 1, 2, 3, 4), seq);
     }
+
+    @Test
+    public void photoBeautifyMathAnalyzesScenesAndTransformsPixelsConservatively() {
+        // Preset normalization and strength clamping
+        assertEquals(PhotoBeautifyMath.PRESET_AUTO, PhotoBeautifyMath.normalizePreset(null));
+        assertEquals(PhotoBeautifyMath.PRESET_AUTO, PhotoBeautifyMath.normalizePreset("unknown"));
+        assertEquals(PhotoBeautifyMath.PRESET_PORTRAIT, PhotoBeautifyMath.normalizePreset("portrait"));
+        assertEquals(75, PhotoBeautifyMath.clampStrength(0));
+        assertEquals(45, PhotoBeautifyMath.clampStrength(45));
+        assertEquals(90, PhotoBeautifyMath.clampStrength(88));
+
+        // Dark underexposed frame gets positive exposure & shadow lift
+        int[] dark = makeSolidArgb(52, 52, 52, 64);
+        PhotoBeautifyMath.Stats darkStats = PhotoBeautifyMath.analyzeArgbStats(dark, 8, 8);
+        PhotoBeautifyMath.Adjustments darkAdj = PhotoBeautifyMath.computeAdjustments(darkStats, PhotoBeautifyMath.PRESET_AUTO);
+        assertTrue("expected positive exposure boost", darkAdj.exposure > 0.1f);
+        assertTrue("expected shadow lift", darkAdj.shadowLift > 0.2f);
+
+        // Night frame with small bright lights stays conservatively capped
+        int[] night = makeSolidArgb(12, 12, 16, 100);
+        for (int i = 0; i < 4; i++) night[i] = 0xff000000 | (245 << 16) | (235 << 8) | 200;
+        PhotoBeautifyMath.Stats nightStats = PhotoBeautifyMath.analyzeArgbStats(night, 10, 10);
+        PhotoBeautifyMath.Adjustments nightAdj = PhotoBeautifyMath.computeAdjustments(nightStats, PhotoBeautifyMath.PRESET_AUTO);
+        assertTrue("night exposure capped", nightAdj.exposure <= 0.22f);
+        assertTrue("night shadow lift capped", nightAdj.shadowLift <= 0.24f);
+
+        // Strong yellow indoor color cast produces dampened blue lift and red trim
+        int[] warm = makeSolidArgb(170, 150, 95, 64);
+        PhotoBeautifyMath.Stats warmStats = PhotoBeautifyMath.analyzeArgbStats(warm, 8, 8);
+        PhotoBeautifyMath.Adjustments warmAdj = PhotoBeautifyMath.computeAdjustments(warmStats, PhotoBeautifyMath.PRESET_AUTO);
+        assertTrue("blue WB gain", warmAdj.wbB > 1.04f && warmAdj.wbB <= 1.11f);
+        assertTrue("red WB trim", warmAdj.wbR < 0.98f && warmAdj.wbR >= 0.91f);
+
+        // CPU beautifier preserves alpha, lifts dark pixels, and produces valid RGB for every preset
+        int[] dst = new int[dark.length];
+        for (String preset : PhotoBeautifyMath.PRESET_KEYS) {
+            if (PhotoBeautifyMath.PRESET_OFF.equals(preset)) continue;
+            PhotoBeautifyMath.Adjustments adj = PhotoBeautifyMath.computeAdjustments(darkStats, preset);
+            PhotoBeautifyMath.beautifyArgbCpu(dark, dst, dark.length, adj, 0.75f);
+            int p = dst[0];
+            assertEquals(0xff, (p >>> 24) & 0xff);
+            int lumaOut = Math.round(0.2126f * ((p >>> 16) & 0xff)
+                    + 0.7152f * ((p >>> 8) & 0xff)
+                    + 0.0722f * (p & 0xff));
+            assertTrue("dark image should brighten under preset " + preset, lumaOut > 55);
+        }
+
+        // Strength=0 leaves original pixels bit-for-bit intact
+        int[] untouched = new int[warm.length];
+        PhotoBeautifyMath.beautifyArgbCpu(warm, untouched, warm.length, warmAdj, 0f);
+        assertArrayEquals(warm, untouched);
+    }
+
+    private static int[] makeSolidArgb(int r, int g, int b, int count) {
+        int[] arr = new int[count];
+        int color = 0xff000000 | ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff);
+        java.util.Arrays.fill(arr, color);
+        return arr;
+    }
 }

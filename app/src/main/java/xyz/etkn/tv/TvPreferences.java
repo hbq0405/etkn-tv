@@ -51,6 +51,10 @@ final class TvPreferences {
     void savePhotoSlideshowInterval(int ms){prefs.edit().putInt(scope+"photo/slideshow/interval",PhotoLogic.clampIntervalMs(ms)).apply();}
     String photoSlideshowOrder(){return prefs.getString(scope+"photo/slideshow/order","sequence");}
     void savePhotoSlideshowOrder(String value){prefs.edit().putString(scope+"photo/slideshow/order",value).apply();}
+    String photoSlideshowBeautify(){return PhotoBeautifyMath.normalizePreset(prefs.getString(scope+"photo/slideshow/beautify",PhotoBeautifyMath.PRESET_AUTO));}
+    void savePhotoSlideshowBeautify(String value){prefs.edit().putString(scope+"photo/slideshow/beautify",PhotoBeautifyMath.normalizePreset(value)).apply();}
+    int photoSlideshowBeautifyStrength(){return PhotoBeautifyMath.clampStrength(prefs.getInt(scope+"photo/slideshow/beautify-strength",PhotoBeautifyMath.DEFAULT_STRENGTH));}
+    void savePhotoSlideshowBeautifyStrength(int pct){prefs.edit().putInt(scope+"photo/slideshow/beautify-strength",PhotoBeautifyMath.clampStrength(pct)).apply();}
     private org.json.JSONObject shared(){return TvAppearance.account(context,api.server,api.session.userId());}
     boolean showHomeLibraries(){return shared().optBoolean("show_home_libraries",true);}
     boolean preferMusicVideoAudio(){return shared().optBoolean(MUSIC_VIDEO_AUDIO);}
