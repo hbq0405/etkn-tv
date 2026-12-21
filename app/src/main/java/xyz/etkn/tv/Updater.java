@@ -15,7 +15,9 @@ final class Updater {
         Release(JSONObject json)throws Exception {
             code=json.getLong("versionCode");size=json.getLong("size");version=json.getString("versionName");notes=json.optString("releaseNotes");url=json.getString("apkUrl");sha256=json.getString("sha256").toLowerCase(Locale.ROOT);
             URI uri=new URI(url);
-            if(!json.optString("packageName").equals(BuildConfig.APPLICATION_ID)||code<1||size<100000||size>200*1024*1024||!sha256.matches("[0-9a-f]{64}")||!"https".equals(uri.getScheme())||!"github.com".equals(uri.getHost())||!uri.getPath().startsWith("/hbq0405/etkn-tv/releases/download/")||!uri.getPath().endsWith(".apk")||uri.getUserInfo()!=null||uri.getPort()!=-1||uri.getRawQuery()!=null||uri.getRawFragment()!=null)throw new Exception("更新信息无效");
+            String path=uri.getPath();
+            boolean validRepoPath=path!=null&&(path.startsWith("/hbq0405/osm-tv/releases/download/")||path.startsWith("/hbq0405/etkn-tv/releases/download/"))&&path.endsWith(".apk");
+            if(!json.optString("packageName").equals(BuildConfig.APPLICATION_ID)||code<1||size<100000||size>200*1024*1024||!sha256.matches("[0-9a-f]{64}")||!"https".equals(uri.getScheme())||!"github.com".equals(uri.getHost())||!validRepoPath||uri.getUserInfo()!=null||uri.getPort()!=-1||uri.getRawQuery()!=null||uri.getRawFragment()!=null)throw new Exception("更新信息无效");
         }
     }
     static HttpURLConnection connect(String address)throws Exception {
@@ -35,7 +37,7 @@ final class Updater {
     }
     static synchronized File download(Context context,Release release,java.util.function.Consumer<Integer> progress)throws Exception {
         File directory=context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);if(directory==null)throw new Exception("下载目录不可用");
-        File partial=new File(directory,"etkn-tv-update.part"),apk=new File(directory,"etkn-tv-update.apk");
+        File partial=new File(directory,"osm-tv-update.part"),apk=new File(directory,"osm-tv-update.apk");
         HttpURLConnection conn=connect(release.url);MessageDigest hash=MessageDigest.getInstance("SHA-256");
         try{
             try(InputStream input=conn.getInputStream();OutputStream output=new FileOutputStream(partial)){

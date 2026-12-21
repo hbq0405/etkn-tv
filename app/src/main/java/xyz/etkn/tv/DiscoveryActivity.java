@@ -957,7 +957,7 @@ public final class DiscoveryActivity extends TvActivity {
             return;
         }
         String label=CloudResources.label(row,row.source.optInt("_version_index",1)-1);
-        new AlertDialog.Builder(this).setTitle("确认获取此版本").setMessage(label+"\n\n将按 ETKN 配置转存或获取并入库；可能消耗服务端资源积分。").setPositiveButton("确认获取",(dialog,which)->{
+        new AlertDialog.Builder(this).setTitle("确认获取此版本").setMessage(label+"\n\n将按 OSM 配置转存或获取并入库；可能消耗服务端资源积分。").setPositiveButton("确认获取",(dialog,which)->{
             status.setText("正在提交获取任务…");
             String watch="?TmdbId="+EtknApi.encode(item.optString("id"))+"&MediaType="+(type.equals("movie")?"movie":"series")+(wantedSeason==null?"":"&SeasonNumber="+wantedSeason);
             async(()->{try{

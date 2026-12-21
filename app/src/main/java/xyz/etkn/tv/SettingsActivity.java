@@ -42,7 +42,7 @@ public final class SettingsActivity extends TvActivity {
     private static final String[] SUBTITLE_KEYS={"effect","chs","cht","chs_eng","cht_eng","chs_jpn","cht_jpn","chs_kor","cht_kor","original","eng","jpn","kor"};
     private static final String[] SUBTITLE_LABELS={"特效字幕","简体中文","繁体中文","简英双语","繁英双语","简日双语","繁日双语","简韩双语","繁韩双语","原语言","英文","日文","韩文"};
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);screen("设置","ETKN TV  "+BuildConfig.VERSION_NAME);nav("返回",this::finish);
+        super.onCreate(state);screen("设置","OSM TV  "+BuildConfig.VERSION_NAME);nav("返回",this::finish);
         if(!api.token.isEmpty()){
             LinearLayout account=section("账号");
             LinearLayout identity=row();identity.setPadding(dp(2),dp(4),dp(2),dp(6));
@@ -82,8 +82,8 @@ public final class SettingsActivity extends TvActivity {
         loginModeButton=settingRow(TEXT);loginModeButton.setOnClickListener(view->chooseLoginMode());login.addView(loginModeButton);showLoginMode();
         login.addView(note("“最后登录用户”启动后直接进入上次用户的首页；“选择登录用户”每次启动或从后台返回时先显示用户选择框，可点选已登录用户或登录新用户。按本设备保存，对全部用户生效。"));
         LinearLayout app=section("应用");
-        app.addView(switchRow("开机自动进入 ETKN TV","仅在本电视开机时打开；Home 键仍返回原厂桌面。",StartupReceiver.enabled(this),on->StartupReceiver.setEnabled(this,on)));
-        if ("L055FCN".equals(Build.MODEL)) app.addView(note("本电视还需启用“ETKN TV 开机启动”辅助服务以接收开机事件；该服务不监听窗口，Home 键仍返回原厂桌面。"));
+        app.addView(switchRow("开机自动进入 OSM TV","仅在本电视开机时打开；Home 键仍返回原厂桌面。",StartupReceiver.enabled(this),on->StartupReceiver.setEnabled(this,on)));
+        if ("L055FCN".equals(Build.MODEL)) app.addView(note("本电视还需启用“OSM TV 开机启动”辅助服务以接收开机事件；该服务不监听窗口，Home 键仍返回原厂桌面。"));
         Button update=settingRow(TEXT);update.setText(rowText("检查更新","当前版本 "+BuildConfig.VERSION_NAME));update.setOnClickListener(view->checkUpdate());app.addView(update);
         Button licenses=settingRow(TEXT);licenses.setText(rowText("开源许可","GPL-3.0 及第三方组件"));licenses.setOnClickListener(view->showLicenses());app.addView(licenses);
         app.addView(note("更新通过 GitHub Releases 获取；安装需要系统确认。"));
@@ -249,7 +249,7 @@ public final class SettingsActivity extends TvActivity {
         if(preferenceSaving||!editable())return;preferenceSaving=true;TvAppearance.saving=true;TvAppearance.generation++;renderSharedPreferences();final String user=api.session.userId();
         async(()->{try{if(!TvAppearance.sameSession(api,user)||TvAppearance.locked(this,api.server))throw new Exception("偏好已锁定或账号已切换");api.post("/api/tv/Users/Me/PlaybackPreferences",new JSONObject().put(key,value));return api.get("/api/tv/Users/Me/ClientPreferences");}finally{runOnUiThread(()->{preferenceSaving=false;TvAppearance.saving=false;if(!isDestroyed())renderSharedPreferences();});}},result->{if(TvAppearance.sameSession(api,user)&&!TvAppearance.locked(this,api.server)){TvAppearance.save(this,api.server,result);reloadAppearance();status.setText("已同步个人中心，下次播放使用新的默认轨道。");}});
     }
-    private void checkUpdate(){status.setText("正在检查更新…");async(Updater::check,release->{if(release.code<=BuildConfig.VERSION_CODE){status.setText("当前已是最新发行版本。");return;}new AlertDialog.Builder(this).setTitle("ETKN TV "+release.version).setMessage(release.notes+"\n\n大小："+(release.size/1024/1024)+" MB").setPositiveButton("下载更新",(dialog,index)->{status.setText("开始下载…");async(()->Updater.download(this,release,percent->runOnUiThread(()->{if(!isDestroyed())status.setText("正在下载更新 "+percent+"%");})),apk->{downloaded=apk;status.setText("签名和文件校验通过，可以安装。");install();});}).setNegativeButton("稍后",null).show();});}
+    private void checkUpdate(){status.setText("正在检查更新…");async(Updater::check,release->{if(release.code<=BuildConfig.VERSION_CODE){status.setText("当前已是最新发行版本。");return;}new AlertDialog.Builder(this).setTitle("OSM TV "+release.version).setMessage(release.notes+"\n\n大小："+(release.size/1024/1024)+" MB").setPositiveButton("下载更新",(dialog,index)->{status.setText("开始下载…");async(()->Updater.download(this,release,percent->runOnUiThread(()->{if(!isDestroyed())status.setText("正在下载更新 "+percent+"%");})),apk->{downloaded=apk;status.setText("签名和文件校验通过，可以安装。");install();});}).setNegativeButton("稍后",null).show();});}
     private void install(){if(downloaded==null)return;if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){installing=true;startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));return;}installing=false;try{Uri uri=FileProvider.getUriForFile(this,getPackageName()+".files",downloaded);startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception error){status.setText("此电视未提供安装器，请从下载目录手动安装。");}}
     @Override protected void onResume(){super.onResume();loadAdminRemember();if(defaultAudio!=null)renderSharedPreferences();if(installing){installing=false;if(Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls())install();else status.setText("尚未允许安装更新，可授权后重试。");}}
 }

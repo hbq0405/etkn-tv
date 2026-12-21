@@ -30,7 +30,7 @@ jobs:
               release = json.load(event)["release"]
           if release["draft"]:
               raise SystemExit("Only published releases can send notifications.")
-          heading = "ETKN TV 新版本发布\n\n版本：" + (release["name"] or release["tag_name"])
+          heading = "OSM TV 新版本发布\n\n版本：" + (release["name"] or release["tag_name"])
           link = "\n\n下载：" + release["html_url"]
           notes = "\n\n更新内容：\n" + (release.get("body") or "详见下载页面")
           available = 4096 - len(heading) - len(link)

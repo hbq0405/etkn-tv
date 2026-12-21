@@ -38,7 +38,7 @@ public final class MusicPlayerActivity extends TvActivity implements MusicPlayba
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         root=column();root.setPadding(dp(32),dp(12),dp(32),dp(18));
-        root.addView(text("ETKN  /  正在播放",14,ACCENT));
+        root.addView(text("OSM  /  正在播放",14,ACCENT));
         LinearLayout body=row();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_HORIZONTAL);left.setPadding(dp(16),dp(2),dp(24),dp(8));body.addView(left,new LinearLayout.LayoutParams(0,-1,1.1f));
         FrameLayout artwork=new FrameLayout(this);artwork.setBackground(shape(PANEL,0));artwork.setClipToOutline(true);artwork.setForeground(Images.border(dp(12)));shadow(artwork,8);

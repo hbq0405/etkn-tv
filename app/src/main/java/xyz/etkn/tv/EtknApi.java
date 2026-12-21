@@ -16,7 +16,7 @@ import java.util.List;
 
 final class EtknApi {
     static volatile int accountPreferenceGeneration;
-    static final String USER_AGENT="ETKN TV/"+BuildConfig.VERSION_NAME+" (Android)";
+    static final String USER_AGENT="OSM TV/"+BuildConfig.VERSION_NAME+" (Android)";
     final SessionStore session;
     final String server;
     final String token;
@@ -31,7 +31,7 @@ final class EtknApi {
         if (!value.contains("://")) value = "http://" + value;
         URI uri = new URI(value);
         if (!("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) || uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null)
-            throw new IllegalArgumentException("请输入有效的 ETKN 地址");
+            throw new IllegalArgumentException("请输入有效的 OSM 地址");
         while (value.endsWith("/")) value = value.substring(0, value.length()-1);
         return value;
     }
@@ -68,7 +68,7 @@ final class EtknApi {
         conn.setConnectTimeout(7000); conn.setReadTimeout(("POST".equals(method)&&(path.contains("/FolderCover?")||path.contains("/FacetArtwork?")))?180000:(path.contains("/discover/pt-resources")?60000:35000)); conn.setRequestMethod(method);
         conn.setRequestProperty("Accept", "application/json");
         conn.setRequestProperty("User-Agent", USER_AGENT);
-        conn.setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=\"ETKN TV\", Device=\"" + Build.MODEL.replace("\"", "") + "\", DeviceId=\"" + session.deviceId() + "\", Version=\"" + BuildConfig.VERSION_NAME + "\"");
+        conn.setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=\"OSM TV\", Device=\"" + Build.MODEL.replace("\"", "") + "\", DeviceId=\"" + session.deviceId() + "\", Version=\"" + BuildConfig.VERSION_NAME + "\"");
         if (!access.isEmpty()) { conn.setRequestProperty("X-Emby-Token", access); conn.setRequestProperty("Cookie", "etkn_session=" + access); }
         if(context!=null&&origin.equals(server)&&access.equals(token)&&TvAppearance.sameSession(this,userId)&&path.startsWith("/api/tv/")&&TvAppearance.locked(context,server)){
             JSONObject snapshot=TvAppearance.account(context,server,userId).optJSONObject("playback_preferences");
@@ -88,7 +88,7 @@ final class EtknApi {
             JSONObject json;
             try { json = text.startsWith("[") ? new JSONObject().put("Items", new JSONArray(text)) : text.trim().isEmpty() ? new JSONObject() : new JSONObject(text); }
             catch (Exception error) { throw new Exception("服务响应异常（HTTP " + status + "）"); }
-            if (status == 404 && path.startsWith("/api/tv/")) throw new Exception("请先更新 ETKN 服务端以支持独立 TV 接口");
+            if (status == 404 && path.startsWith("/api/tv/")) throw new Exception("请先更新 OSM 服务端以支持独立 TV 接口");
             if (status >= 400) {
                 if (status == 401) throw new AuthException();
                 throw new HttpStatusException(status, json.optString("detail", "请求失败（HTTP " + status + "）"));

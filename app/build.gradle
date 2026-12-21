@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 
-def signingFile = providers.environmentVariable('ETKN_TV_SIGNING_PROPERTIES').orNull
+def signingFile = providers.environmentVariable('OSM_TV_SIGNING_PROPERTIES').orElse(providers.environmentVariable('ETKN_TV_SIGNING_PROPERTIES')).orNull
 android {
     namespace 'xyz.etkn.tv'
     compileSdk 36
@@ -8,10 +8,10 @@ android {
         applicationId 'xyz.etkn.tv'
         minSdk 24
         targetSdk 35
-        versionCode 144
-        versionName '0.1.143'
+        versionCode 145
+        versionName '0.1.144'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        buildConfigField 'String', 'UPDATE_MANIFEST_URL', '"https://github.com/hbq0405/etkn-tv/releases/latest/download/update.json"'
+        buildConfigField 'String', 'UPDATE_MANIFEST_URL', '"https://github.com/hbq0405/osm-tv/releases/latest/download/update.json"'
     }
     buildFeatures { buildConfig true }
     sourceSets.main.java.srcDir '../third_party/nextlib_compat/java'

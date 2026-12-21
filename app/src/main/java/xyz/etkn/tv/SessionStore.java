@@ -47,7 +47,7 @@ final class SessionStore {
         return SavedAccounts.list(prefs.getString("accounts","[]"));
     }
     void ensureServer(String address)throws Exception{
-        if(!accounts().isEmpty()&&!server().equals(address))throw new Exception("账号切换仅支持当前 ETKN 媒体服务器");
+        if(!accounts().isEmpty()&&!server().equals(address))throw new Exception("账号切换仅支持当前 OSM 媒体服务器");
     }
     void activate(String targetUserId)throws Exception{
         accounts();

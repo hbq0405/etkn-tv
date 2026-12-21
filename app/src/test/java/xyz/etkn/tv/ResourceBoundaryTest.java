@@ -24,9 +24,11 @@ public class ResourceBoundaryTest {
         assertEquals("selected",body.getString("sha1"));assertEquals("g",body.getString("logical_group_id"));assertEquals("episode",body.getJSONObject("best_asset_map").getJSONObject("1").getString("sha1"));
     }
     @Test public void updateManifestOnlyAcceptsConfiguredReleaseRepository()throws Exception {
-        JSONObject manifest=new JSONObject().put("packageName",BuildConfig.APPLICATION_ID).put("versionCode",2).put("versionName","0.2").put("size",200000).put("sha256","a".repeat(64)).put("apkUrl","https://github.com/hbq0405/etkn-tv/releases/download/v0.2/etkn.apk");
+        JSONObject manifest=new JSONObject().put("packageName",BuildConfig.APPLICATION_ID).put("versionCode",2).put("versionName","0.2").put("size",200000).put("sha256","a".repeat(64)).put("apkUrl","https://github.com/hbq0405/osm-tv/releases/download/v0.2/osm-tv-0.2.apk");
         assertEquals(2,new Updater.Release(manifest).code);
-        for(String url:new String[]{"https://github.com/other/repo/releases/download/v0.2/etkn.apk","http://github.com/hbq0405/etkn-tv/releases/download/v0.2/etkn.apk","https://github.com/hbq0405/etkn-tv/releases/download/v0.2/etkn.apk?redirect=bad"}){
+        manifest.put("apkUrl","https://github.com/hbq0405/etkn-tv/releases/download/v0.2/osm-tv-0.2.apk");
+        assertEquals(2,new Updater.Release(manifest).code);
+        for(String url:new String[]{"https://github.com/other/repo/releases/download/v0.2/osm-tv.apk","http://github.com/hbq0405/osm-tv/releases/download/v0.2/osm-tv.apk","https://github.com/hbq0405/osm-tv/releases/download/v0.2/osm-tv.apk?redirect=bad"}){
             manifest.put("apkUrl",url);try{new Updater.Release(manifest);fail("untrusted update accepted");}catch(Exception expected){}
         }
     }

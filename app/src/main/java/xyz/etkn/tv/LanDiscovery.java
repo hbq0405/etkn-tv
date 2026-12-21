@@ -62,7 +62,7 @@ final class LanDiscovery {
         if(candidate.equals(address))return original;
         JSONObject media;
         try { media=identify(candidate,timeout,read(candidate+"/api/health",timeout),false).description(candidate); }
-        catch(Exception error){throw new Exception("无法连接媒体服务器，请填写 ETKN 媒体服务器地址",error);}
+        catch(Exception error){throw new Exception("无法连接媒体服务器，请填写 OSM 媒体服务器地址",error);}
         if(original.optString("id").isEmpty() || !original.getString("id").equals(media.optString("id")))throw new Exception("媒体服务器身份不一致，请核对地址");
         return media;
     }
@@ -72,7 +72,7 @@ final class LanDiscovery {
         Instance(String address,JSONObject info,JSONObject connection) {
             this.address=address;
             id=info.optString("Id").trim();
-            name=info.optString("ServerName","ETKN");
+            name=info.optString("ServerName","OSM");
             this.connection=connection;
         }
         JSONObject description(String entry)throws Exception {
@@ -90,14 +90,15 @@ final class LanDiscovery {
         return identify(address,timeout,health,true);
     }
     private static Instance identify(String address,int timeout,JSONObject health,boolean discover)throws Exception {
-        if(!"ok".equals(health.optString("status")))throw new Exception("该地址不是可用的 ETKN");
+        if(!"ok".equals(health.optString("status")))throw new Exception("该地址不是可用的 OSM");
         JSONObject info=read(address+"/api/tv/System/Info/Public",timeout);
-        if(!"ETKN".equals(info.optString("ProductName"))||info.optInt("TvApiVersion")!=1)throw new Exception("请先更新 ETKN 服务端以支持独立 TV 接口");
+        if(!isSupportedProduct(info.optString("ProductName"))||info.optInt("TvApiVersion")!=1)throw new Exception("请先更新 OSM 服务端以支持独立 TV 接口");
         if(!discover)return new Instance(address,info,null);
         JSONObject connection=read(address+"/api/system/tv-discovery",timeout);
-        if(!"ETKN".equals(connection.optString("ProductName")))throw new Exception("请先更新 ETKN 服务端");
+        if(!isSupportedProduct(connection.optString("ProductName")))throw new Exception("请先更新 OSM 服务端");
         return new Instance(address,info,connection);
     }
+    private static boolean isSupportedProduct(String product){return "ETKN".equals(product)||"OSM".equals(product);}
     private static final class HealthRedirect extends java.io.IOException {
         final String location;
         HealthRedirect(String location){super("媒体入口发生了额外跳转，请检查服务器地址");this.location=location;}
@@ -110,7 +111,7 @@ final class LanDiscovery {
                 String location=conn.getHeaderField("Location");
                 if(location!=null)throw new HealthRedirect(location);
             }
-            if(code!=200)throw new Exception("请检查媒体地址及 ETKN 服务端版本");
+            if(code!=200)throw new Exception("请检查媒体地址及 OSM 服务端版本");
             return new JSONObject(EtknApi.readText(conn.getInputStream()));
         }finally{conn.disconnect();}
     }

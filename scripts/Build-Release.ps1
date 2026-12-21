@@ -1,7 +1,13 @@
-param([Parameter(Mandatory=$true)][string]$OutputDirectory)
+﻿param(
+    [Parameter(Mandatory=$true)][string]$OutputDirectory,
+    # 保留旧仓库下载路径以兼容 v0.1.143 及更早版本应用内 OTA（GitHub 自动 301 跳转至 hbq0405/osm-tv）；
+    # 存量电视全部升级到新版后，可改为 'hbq0405/osm-tv'。
+    [string]$ApkUrlRepo = 'hbq0405/etkn-tv'
+)
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
-if(-not $env:ETKN_TV_SIGNING_PROPERTIES -or -not (Test-Path -LiteralPath $env:ETKN_TV_SIGNING_PROPERTIES)){throw 'Set ETKN_TV_SIGNING_PROPERTIES to your existing private signing properties file.'}
+$signingProps = if($env:OSM_TV_SIGNING_PROPERTIES){$env:OSM_TV_SIGNING_PROPERTIES}else{$env:ETKN_TV_SIGNING_PROPERTIES}
+if(-not $signingProps -or -not (Test-Path -LiteralPath $signingProps)){throw 'Set OSM_TV_SIGNING_PROPERTIES (or legacy ETKN_TV_SIGNING_PROPERTIES) to your existing private signing properties file.'}
 if(-not $env:ANDROID_HOME){throw 'Set ANDROID_HOME to your Android SDK.'}
 Push-Location $repo
 try {
@@ -16,12 +22,14 @@ try {
     $code=[int][regex]::Match($config,'versionCode (\d+)').Groups[1].Value
     if(-not $version -or $code -lt 1){throw 'Missing release version.'}
     $out=New-Item -ItemType Directory -Path $OutputDirectory -Force
-    $name="etkn-tv-$version.apk"
+    $name="osm-tv-$version.apk"
     Copy-Item -LiteralPath $apk -Destination (Join-Path $out.FullName $name)
     $hash=(Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-    $manifest=[ordered]@{packageName='xyz.etkn.tv';versionCode=$code;versionName=$version;size=(Get-Item -LiteralPath $apk).Length;apkUrl="https://github.com/hbq0405/etkn-tv/releases/download/v$version/$name";sha256=$hash;releaseNotes="ETKN TV $version"}
-    $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out.FullName 'update.json') -Encoding utf8NoBOM
-    $manifestHash=(Get-FileHash -LiteralPath (Join-Path $out.FullName 'update.json') -Algorithm SHA256).Hash.ToLowerInvariant()
-    @("$hash  $name","$manifestHash  update.json") | Set-Content -LiteralPath (Join-Path $out.FullName 'SHA256SUMS.txt') -Encoding utf8NoBOM
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $manifest=[ordered]@{packageName='xyz.etkn.tv';versionCode=$code;versionName=$version;size=(Get-Item -LiteralPath $apk).Length;apkUrl="https://github.com/$ApkUrlRepo/releases/download/v$version/$name";sha256=$hash;releaseNotes="OSM TV $version"}
+    $updatePath=Join-Path $out.FullName 'update.json'
+    [System.IO.File]::WriteAllText($updatePath, ($manifest | ConvertTo-Json) + "`n", $utf8NoBom)
+    $manifestHash=(Get-FileHash -LiteralPath $updatePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    [System.IO.File]::WriteAllText((Join-Path $out.FullName 'SHA256SUMS.txt'), "$hash  $name`n$manifestHash  update.json`n", $utf8NoBom)
     Write-Output "Verified release assets saved to $($out.FullName). Review release notes before publishing."
 } finally {Pop-Location}

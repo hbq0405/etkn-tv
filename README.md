@@ -1,10 +1,10 @@
-# ETKN TV
+# OSM TV
 
-ETKN 原生 Android TV 客户端。Android 7（API 24）及以上，遥控器操作，内置 AndroidX Media3 播放器。
+OSM 原生 Android TV 客户端（原 ETKN TV）。Android 7（API 24）及以上，遥控器操作，内置 AndroidX Media3 播放器。
 
 ## 首版功能
 
-- 自动发现局域网 ETKN 媒体服务器，探测 8097/8096，并通过 5257 管理入口读取实际媒体地址；支持自定义媒体端口和 Docker 映射。也可手动填写媒体服务器地址，登录前核验实例身份。
+- 自动发现局域网 OSM 媒体服务器，探测 8097/8096，并通过 5257 管理入口读取实际媒体地址；支持自定义媒体端口和 Docker 映射。也可手动填写媒体服务器地址，登录前核验实例身份。
 - 使用 OSM 的 Cloudflare 重定向时，手动填写完整的 HTTPS 入口，例如 `https://media.example.com`。TV 会验证 HTTPS 直连地址和服务器身份，自动跟踪动态端口。支持同主机换端口、`direct-media.example.com` 和 `direct.media.example.com`，无需手动保存临时端口。
 - 用户登录、媒体库浏览、搜索、季集选择、续播、播放进度同步、音轨和字幕选择。
 - 详情页默认聚焦播放/继续播放，支持多版本、音轨与字幕预选并传入播放器；背景和 Logo、同尺寸图标双评分、题材标签、时长、分级与演员表。演员可进入人物介绍和关联媒体，详情显示更多类似。单季直接显示集号矩阵，多季可切换；首页继续观看的单集也能浏览同剧其他集。
@@ -13,9 +13,9 @@ ETKN 原生 Android TV 客户端。Android 7（API 24）及以上，遥控器操
 - 首页数据和图片按账号缓存，优先显示本地内容并在线校验。前台接收服务端专用实时更新通知，合并刷新并保留焦点；返回首页及每分钟补充校验。背景图片独立加载，可见卡片才请求图片。
 - 海报、横幅、焦点背景、Logo 与头像均使用圆角显示；首页轮播、焦点背景及详情背景统一叠加更深的灰色遮罩，降低背景亮度，不使用渐变。
 - 首页“最新”按媒体库的“显示在最新媒体库”开关分别呈现，并使用媒体库名称作为分区标题；关闭开关的片库不显示。
-- 在首页顶部菜单聚焦当前用户头像并按确定，可切换本机已登录用户或登录新用户。账号凭据由 Android Keystore 加密，只支持当前 ETKN 媒体服务器。
+- 在首页顶部菜单聚焦当前用户头像并按确定，可切换本机已登录用户或登录新用户。账号凭据由 Android Keystore 加密，只支持当前 OSM 媒体服务器。
 - 全屏焦点背景优先使用影片背景图及 Logo；剧集缺少 Logo 时显示剧名与季集号、集标题。没有继续观看记录时，初始焦点落在第一个媒体库。
-- 显示 ETKN 本地用户头像；在网页个人中心上传。
+- 显示 OSM 本地用户头像；在网页个人中心上传。
 - 有效 Plus/Pro 实例及获模板权限的普通用户可使用影视探索、季度订阅、共享池/re0/频道搜索与确认获取；服务端最终鉴权，管理员沿用服务端权限。
 - 可选“我的订阅 / 追更入库通知”，默认关闭；只匹配该账号有明确来源归属的订阅，并过滤片库/路径/分级权限。季度订阅按季度匹配，系统全局追剧记录不会冒充个人关注。首次开启建立基线，不补发历史入库。前台约每分钟检查，后台由 Android 调度（15 分钟周期，可能延迟），电视系统可能限制通知展示。
 - 从本仓库 Releases 检查、下载、校验并安装更新。校验包名、版本、SHA-256 和当前安装签名，安装由系统确认。
@@ -26,7 +26,7 @@ ETKN 原生 Android TV 客户端。Android 7（API 24）及以上，遥控器操
 - 分集矩阵铺满可用宽度，从外部进入时默认定位续播集，没有续播则第一集；从具体单集打开时定位该集。已观看集使用绿色背景和勾，续播集使用按比例填充的绿色进度。
 - 默认音轨/字幕优先级与网页个人中心同步，个人配置覆盖全局，清空后跟随全局。片头片尾可选显示跳过按钮、自动跳过或关闭，只使用媒体版本的明确标记。
 
-下载：[最新发行版本](https://github.com/hbq0405/etkn-tv/releases/latest)
+下载：[最新发行版本](https://github.com/hbq0405/osm-tv/releases/latest)
 
 v0.1.0 / v0.1.1 若在应用内更新时提示“更新包签名不符”，请从 Releases 下载 v0.1.2 或更高版本 APK，手动覆盖安装一次，保留原 App 和数据。旧版更新器存在证书读取兼容问题。
 
@@ -51,14 +51,14 @@ $env:ANDROID_HOME='你的 SDK 目录'
 .\gradlew.bat :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
 ```
 
-发行使用固定签名，在私有目录创建 `signing.properties`，字段为 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`，将绝对路径放入 `ETKN_TV_SIGNING_PROPERTIES` 环境变量。私钥和属性文件不入 Git，须另行安全备份；后续更新必须沿用同一签名，递增 versionCode。
+发行使用固定签名，在私有目录创建 `signing.properties`，字段为 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`，将绝对路径放入 `OSM_TV_SIGNING_PROPERTIES`（兼容旧变量 `ETKN_TV_SIGNING_PROPERTIES`）环境变量。私钥和属性文件不入 Git，须另行安全备份；后续更新必须沿用同一签名、沿用 `xyz.etkn.tv` 包名并递增 versionCode。
 
 ```powershell
-$env:ETKN_TV_SIGNING_PROPERTIES='本机私有目录\signing.properties'
+$env:OSM_TV_SIGNING_PROPERTIES='本机私有目录\signing.properties'
 .\scripts\Build-Release.ps1 -OutputDirectory '发行输出目录'
 ```
 
-检查生成的 APK、update.json、SHA256SUMS.txt 和说明，之后通过 `gh release create v<版本> <发行文件> --repo hbq0405/etkn-tv --notes-file <说明文件>` 发布。源码与发行包均在同一公开仓库。
+检查生成的 APK、update.json、SHA256SUMS.txt 和说明，之后通过 `gh release create v<版本> <发行文件> --repo hbq0405/osm-tv --notes-file <说明文件>` 发布。源码与发行包均在同一公开仓库。
 
 ## 验证范围
 

@@ -200,7 +200,7 @@ abstract class TvActivity extends Activity {
     void metadataRefreshed(){status.setText("元数据/图片已刷新");TvNotice.show(this,"元数据/图片已刷新",Toast.LENGTH_SHORT);}
     void screen(String title, String subtitle) {
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(36),dp(20),dp(36),dp(18)); root.setBackgroundColor(INK);
-        TextView brand = text("ETKN  /  TV", 12, ACCENT); root.addView(brand);
+        TextView brand = text("OSM  /  TV", 12, ACCENT); root.addView(brand);
         TextView heading = text(title, 29, TEXT); heading.setTypeface(null, Typeface.BOLD); root.addView(heading);
         if (!subtitle.isEmpty()) root.addView(text(subtitle, 13, MUTED));
         nav = row(); root.addView(nav); status = text("", 13, MUTED); root.addView(status);
