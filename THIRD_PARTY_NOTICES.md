@@ -1,6 +1,6 @@
 # Third-party notices
 
-ETKN TV is distributed under GPL-3.0 (see `LICENSE`). Original third-party
+OSM TV (formerly ETKN TV) is distributed under GPL-3.0 (see `LICENSE`). Original third-party
 copyright notices and licenses remain applicable to their respective files.
 Full license texts are bundled in the APK under `assets/licenses` and can be
 read in Settings → 开源许可.
