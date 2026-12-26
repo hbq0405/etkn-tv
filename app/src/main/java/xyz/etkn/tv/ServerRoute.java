@@ -106,6 +106,25 @@ final class ServerRoute {
         }
     }
 
+    static boolean isOrigin(String url, String entry) {
+        if (url == null || url.isEmpty() || entry == null || entry.isEmpty()) return false;
+        HttpUrl candidate = HttpUrl.parse(url), baseUrl = HttpUrl.parse(entry);
+        if (candidate == null || baseUrl == null) return false;
+        if (sameOrigin(candidate, baseUrl)) return true;
+        ServerRoute route = routes.get(entry);
+        if (route == null) return false;
+        String current;
+        synchronized (route) { current = route.target; }
+        return current != null && !current.isEmpty() && sameOrigin(candidate, HttpUrl.parse(current));
+    }
+
+    private static boolean sameOrigin(HttpUrl a, HttpUrl b) {
+        return a != null && b != null
+                && a.scheme().equalsIgnoreCase(b.scheme())
+                && a.host().equalsIgnoreCase(b.host())
+                && a.port() == b.port();
+    }
+
     // Intercept before OkHttp handles real media / CDN redirects. Keep relative HLS
     // segments and the Blu-ray seek cache on the logical URL across port changes.
     static Response media(Interceptor.Chain chain) throws IOException {

@@ -52,7 +52,7 @@ final class BlurayInput implements AutoCloseable {
             try{
                 if("http".equals(uri.getScheme())||"https".equals(uri.getScheme())){
                     openHttp(position,resolved==null?HttpUrl.get(uri.toString()):resolved);
-                    if((response.code()==401||response.code()==403)&&resolved!=null){closeUpstream();resolved=null;openHttp(position,HttpUrl.get(uri.toString()));}
+                    if(DirectLinkRecovery.isRetryableStatus(response.code())&&resolved!=null&&!Http.sameOrigin(resolved.toString(),uri.toString())){closeUpstream();resolved=null;openHttp(position,HttpUrl.get(uri.toString()));}
                     String range=response.header("Content-Range","");Matcher match=CONTENT_RANGE.matcher(range);
                     if(response.code()!=206||!match.matches()||Long.parseLong(match.group(1))!=position)
                         throw new IOException("原盘服务器不支持 Range 随机读取（HTTP "+response.code()+"）");

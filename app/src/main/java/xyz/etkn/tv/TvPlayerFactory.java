@@ -2,8 +2,13 @@ package xyz.etkn.tv;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.net.Uri;
 import androidx.media3.common.*;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.datasource.TransferListener;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlaybackException;
@@ -23,17 +28,49 @@ import io.github.peerless2012.ass.media.factory.AssRenderersFactory;
 import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory;
 import io.github.peerless2012.ass.media.type.AssRenderType;
 import io.github.peerless2012.ass.media.widget.AssSubtitleView;
+import okhttp3.Call;
+import okhttp3.Callback;
 import okhttp3.ConnectionPool;
+import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okio.Timeout;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Playback policies verified against ChaiChai alpha4, adapted to ETKN's pinned JNI. */
 @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
 final class TvPlayerFactory {
-    private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(30,TimeUnit.SECONDS)
-        .readTimeout(10,TimeUnit.SECONDS).connectionPool(new ConnectionPool(5,5,TimeUnit.MINUTES))
-        .addInterceptor(ServerRoute::media)
-        .addInterceptor(chain->chain.withReadTimeout(mediaReadTimeoutSeconds(chain.request().url().encodedPath()),TimeUnit.SECONDS).proceed(chain.request())).build();
+    private static final OkHttpClient HTTP=buildMediaClient();
+    static OkHttpClient buildMediaClient(){
+        return new OkHttpClient.Builder().connectTimeout(30,TimeUnit.SECONDS)
+            .readTimeout(10,TimeUnit.SECONDS).connectionPool(new ConnectionPool(5,5,TimeUnit.MINUTES))
+            .addInterceptor(ServerRoute::media)
+            .addInterceptor(chain->chain.withReadTimeout(mediaReadTimeoutSeconds(chain.request().url().encodedPath()),TimeUnit.SECONDS).proceed(chain.request()))
+            .addNetworkInterceptor(TvPlayerFactory::sanitizeMediaRequest).build();
+    }
+    static Response sanitizeMediaRequest(Interceptor.Chain chain)throws IOException{
+        Request request=chain.request().newBuilder()
+            .header("User-Agent",EtknApi.USER_AGENT)
+            .removeHeader("Authorization")
+            .removeHeader("X-Emby-Token")
+            .removeHeader("X-MediaBrowser-Token")
+            .removeHeader("X-Emby-Authorization")
+            .removeHeader("Cookie").build();
+        return chain.proceed(request);
+    }
+    static DataSource.Factory httpDataSourceFactory(Call.Factory callFactory,String userAgent){
+        return ()->{
+            AtomicReference<String> finalUrl=new AtomicReference<>();
+            Call.Factory tracking=request->new TrackingCall(callFactory.newCall(request),finalUrl);
+            HttpDataSource delegate=new OkHttpDataSource.Factory(tracking).setUserAgent(userAgent).createDataSource();
+            return new TrackingHttpDataSource(delegate,finalUrl);
+        };
+    }
     static int mediaReadTimeoutSeconds(String path){
         return path.startsWith("/api/tv/Transcodes/")&&path.endsWith(".ts")?65:10;
     }
@@ -52,7 +89,7 @@ final class TvPlayerFactory {
     static ExoPlayer create(Context context,SubtitleView subtitleView,boolean softwareVideo,boolean softwareAudio,boolean enhancedSubtitles,SubtitleTranslation translation,PlaybackTiming timing,PlaybackNetwork network,SubtitleOffsetClock subtitleClock){
         if(subtitleView!=null)subtitleView.setStyle(new androidx.media3.ui.CaptionStyleCompat(android.graphics.Color.WHITE,android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT,androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,android.graphics.Color.BLACK,null));
         // Authentication stays in same-origin media URIs; never attach ETKN headers to CDN requests.
-        DefaultDataSource.Factory data=new DefaultDataSource.Factory(context,new OkHttpDataSource.Factory(HTTP).setUserAgent(EtknApi.USER_AGENT));
+        DefaultDataSource.Factory data=new DefaultDataSource.Factory(context,httpDataSourceFactory(HTTP,EtknApi.USER_AGENT));
         if(timing!=null)data.setTransferListener(timing);
         androidx.media3.datasource.DataSource.Factory observed=()->{
             androidx.media3.datasource.DataSource value=data.createDataSource();if(network!=null)value.addTransferListener(network);return value;
@@ -106,5 +143,83 @@ final class TvPlayerFactory {
         for(Throwable cause=error;cause!=null;cause=cause.getCause())for(StackTraceElement frame:cause.getStackTrace())
             if(frame.getClassName().startsWith("io.github.peerless2012.ass."))return true;
         return false;
+    }
+
+    private static final class TrackingCall implements Call {
+        private final Call delegate;
+        private final AtomicReference<String> finalUrl;
+
+        TrackingCall(Call delegate, AtomicReference<String> finalUrl) {
+            this.delegate = delegate;
+            this.finalUrl = finalUrl;
+        }
+
+        @Override public Request request() { return delegate.request(); }
+
+        @Override public Response execute() throws IOException {
+            Response response = delegate.execute();
+            finalUrl.set(response.request().url().toString());
+            return response;
+        }
+
+        @Override public void enqueue(Callback responseCallback) {
+            delegate.enqueue(new Callback() {
+                @Override public void onFailure(Call call, IOException e) {
+                    responseCallback.onFailure(call, e);
+                }
+
+                @Override public void onResponse(Call call, Response response) throws IOException {
+                    finalUrl.set(response.request().url().toString());
+                    responseCallback.onResponse(call, response);
+                }
+            });
+        }
+
+        @Override public void cancel() { delegate.cancel(); }
+        @Override public boolean isExecuted() { return delegate.isExecuted(); }
+        @Override public boolean isCanceled() { return delegate.isCanceled(); }
+        @Override public Timeout timeout() { return delegate.timeout(); }
+        @Override public Call clone() { return new TrackingCall(delegate.clone(), finalUrl); }
+    }
+
+    private static final class TrackingHttpDataSource implements HttpDataSource {
+        private final HttpDataSource delegate;
+        private final AtomicReference<String> finalUrl;
+
+        TrackingHttpDataSource(HttpDataSource delegate, AtomicReference<String> finalUrl) {
+            this.delegate = delegate;
+            this.finalUrl = finalUrl;
+        }
+
+        @Override public void addTransferListener(TransferListener transferListener) { delegate.addTransferListener(transferListener); }
+
+        @Override public long open(DataSpec dataSpec) throws HttpDataSourceException {
+            finalUrl.set(null);
+            try {
+                return delegate.open(dataSpec);
+            } catch (InvalidResponseCodeException error) {
+                String resolved = finalUrl.get();
+                if (resolved != null && !resolved.isEmpty()) {
+                    throw new InvalidResponseCodeException(
+                            error.responseCode,
+                            error.responseMessage,
+                            new DirectLinkRecovery.ResolvedUrlCause(resolved, error.getCause()),
+                            error.headerFields,
+                            error.dataSpec,
+                            error.responseBody
+                    );
+                }
+                throw error;
+            }
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws HttpDataSourceException { return delegate.read(buffer, offset, length); }
+        @Override public Uri getUri() { return delegate.getUri(); }
+        @Override public Map<String, List<String>> getResponseHeaders() { return delegate.getResponseHeaders(); }
+        @Override public int getResponseCode() { return delegate.getResponseCode(); }
+        @Override public void close() throws HttpDataSourceException { delegate.close(); }
+        @Override public void setRequestProperty(String name, String value) { delegate.setRequestProperty(name, value); }
+        @Override public void clearRequestProperty(String name) { delegate.clearRequestProperty(name); }
+        @Override public void clearAllRequestProperties() { delegate.clearAllRequestProperties(); }
     }
 }
